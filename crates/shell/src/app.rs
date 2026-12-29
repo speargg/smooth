@@ -358,7 +358,7 @@ impl App {
         st.installed = crate::install::installed();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
-            media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
+            media: media::start(link.post(Msg::Track), link.post(Msg::Players), st.cfg.home.pinned_player.clone()),
             net: net::start(link.post(Msg::Net)),
             notes: st.cfg.reads_notifications().then(|| notify::start(link.post(Msg::Notes))),
             light: power::brightness(link.post(Msg::Screens)),
@@ -1166,6 +1166,12 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Key(k) => self.key(k),
+            Msg::Jumps(turn, list) => {
+                if jobs::JUMPS.counts(turn) && self.shown.menu.is_some() {
+                    st.jumps = list;
+                    self.dirty |= topic::VIEW;
+                }
+            }
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
@@ -2173,6 +2179,7 @@ impl App {
     }
     pub fn close_menu(&mut self) {
         if self.shown.menu.take().is_some() {
+            self.st.jumps = Default::default();
             self.show_focus(None);
             self.dirty |= topic::VIEW;
         }
@@ -2190,6 +2197,20 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.show_focus(None);
+        let turn = jobs::JUMPS.next();
+        self.st.jumps = Default::default();
+        if let What::Menu(Menu::App(id)) = &what {
+            let app = id.clone();
+            let window = self.st.windows_on(id, monitor).into_iter().find(|w| !w.aumid.is_empty() && w.aumid != app).map(|w| w.aumid.clone());
+            let link = self.link.clone();
+            util::thread("jump list", move || {
+                let mut list = os::jump::read(window.as_ref().unwrap_or(&app));
+                if window.is_some() && list.recent.is_empty() && list.tasks.is_empty() {
+                    list = os::jump::read(&app);
+                }
+                link.send(Msg::Jumps(turn, list));
+            });
+        }
         if what == What::Menu(Menu::Power) {
             self.st.can_hibernate = util::session::can_hibernate();
         }
@@ -2544,6 +2565,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.home.pinned_player != now.home.pinned_player {
+            let _ = self.to.media.send(media::Cmd::Pin(now.home.pinned_player.clone()));
+        }
         if was.look != now.look || was.general.language != now.general.language {
             if was.look.font != now.look.font {
                 self.gfx.shared.set_family(&now.look.font);

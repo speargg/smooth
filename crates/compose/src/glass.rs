@@ -103,6 +103,7 @@ pub struct Glass {
     pub content: ContainerVisual,
     /// Not clipped; its origin is the overlay's origin too.
     pub above: ContainerVisual,
+    pub shade: SpriteVisual,
     anchor: Cell<(f32, f32)>,
     values: RefCell<[Animated; 5]>,
     visible: Cell<bool>,
@@ -171,6 +172,12 @@ impl Glass {
         kids.InsertAtTop(&body)?;
         kids.InsertAtTop(&rim)?;
         kids.InsertAtTop(&above)?;
+        let shade = c.CreateSpriteVisual()?;
+        shade.SetBrush(&c.CreateColorBrushWithColor(windows::UI::Color { A: 255, R: 0, G: 0, B: 0 })?)?;
+        shade.SetOpacity(0.0)?;
+        shade.SetClip(&c.CreateGeometricClipWithGeometry(&geo)?)?;
+        shade.SetSize(Vector2 { X: overlay.0, Y: overlay.1 })?;
+        kids.InsertAtTop(&shade)?;
         root.SetIsVisible(false)?;
         Ok(Glass {
             gfx: gfx.clone(),
@@ -183,6 +190,7 @@ impl Glass {
             rim,
             content,
             above,
+            shade,
             anchor: Cell::new((0.0, 0.0)),
             values: RefCell::new([Animated::new(0.0); 5]),
             visible: Cell::new(false),
@@ -273,6 +281,7 @@ impl Glass {
     pub fn resize_overlay(&self, w: f32, h: f32) -> Result<()> {
         let s = Vector2 { X: w, Y: h };
         self.rim.SetSize(s)?;
+        self.shade.SetSize(s)?;
         self.content.Parent()?.cast::<Visual>()?.SetSize(s)
     }
 

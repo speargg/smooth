@@ -10,6 +10,7 @@ pub mod files;
 mod headset;
 pub mod hotspot;
 pub mod image;
+pub mod jump;
 pub mod keys;
 pub mod media;
 pub mod net;

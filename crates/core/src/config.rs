@@ -248,6 +248,7 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    pub bar_brightness: u8,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -510,6 +511,7 @@ impl QuickCfg {
 #[serde(default)]
 pub struct Home {
     pub media: bool,
+    pub pinned_player: String,
     /// The pill shows a new song for a moment, whatever else it has to say.
     pub new_songs: bool,
     pub timer: bool,
@@ -615,6 +617,7 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            bar_brightness: 100,
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
@@ -665,7 +668,7 @@ impl Default for QuickCfg {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, new_songs: false, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, pinned_player: String::new(), new_songs: false, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {
@@ -772,6 +775,7 @@ impl Config {
         self.bar.repair();
         let mut seen = std::collections::HashSet::new();
         self.quick.tiles.retain(|t| seen.insert(*t));
+        self.look.bar_brightness = self.look.bar_brightness.clamp(10, 100);
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
@@ -1054,6 +1058,15 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn bar_and_player_preferences() {
+        let c = Config::parse("[look]\nbar_brightness = 0\n[home]\npinned_player = 'spotifast.exe'\n");
+        assert_eq!(c.look.bar_brightness, 10);
+        assert_eq!(c.home.pinned_player, "spotifast.exe");
+        let old = Config::parse("[look]\ntint = 0.6\n");
+        assert_eq!(old.look.bar_brightness, 100);
+        assert!(old.home.pinned_player.is_empty());
     }
     #[test]
     fn values_are_clamped() {

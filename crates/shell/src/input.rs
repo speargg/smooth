@@ -711,6 +711,7 @@ impl App {
                 self.st.size = Some(General::size_at(v));
                 self.dirty |= topic::VIEW;
             }
+            Slide::BarBrightness => self.set(|c| c.look.bar_brightness = (10.0 + 90.0 * v).round() as u8),
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
         }

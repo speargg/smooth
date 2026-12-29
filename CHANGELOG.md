@@ -5,15 +5,15 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.7.0
 
-Not released yet. This is what is in so far; more is on its way.
-
 ### New
 
+- Pin a player with the pin button on the music card. Only that app will appear, even after restarting Smooth. When it closes, the last song stays on the card. Smooth saves just that song and cover locally until you unpin the player. Spotifast can also use its local listening history.
+- Right-click an app on the bar for recent items and shortcuts provided by Windows, such as games in Steam or a private browser window. Close stays below End task.
+- Lower Bar brightness under Appearance to dim the bar on OLED displays. Panels and menus keep their normal brightness.
 - The settings have a search field, and what stood on long pages has pages of its own.
 - Settings can be kept in a file and loaded from one, under Settings → Privacy. A change you make to `config.toml` yourself is taken over at
   once.
 - Smooth can be installed from Settings → General, so that it is in Start and under Installed apps.
-- There is a version for PCs with an ARM processor, `smooth-arm64.exe`. It updates itself like the other one.
 - Pointing at the preview of a window can show the window whole. Switch it on under Settings → Apps and windows → "Peek at windows".
 - Drag a file onto an app and rest there: its window comes forward, or its windows to choose from, so that you can drop the file.
 - The pill can show every new song for a moment, also while the bar is hidden. Switch it on under Settings → Home panel → Music.

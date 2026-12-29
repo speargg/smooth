@@ -471,6 +471,13 @@ impl App {
                 self.st.screen_day = d.clamp(-59, 0);
                 self.dirty |= topic::VIEW | topic::SCREEN;
             }
+            Act::Jump(e) => {
+                self.expect();
+                self.close(false);
+                util::thread("jump", move || {
+                    util::run(&e.target, &e.args, false);
+                });
+            }
             Act::Url(u) => {
                 self.expect();
                 self.close(false);

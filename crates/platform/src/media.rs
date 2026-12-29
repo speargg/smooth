@@ -27,7 +27,7 @@ pub struct Track {
     pub can_next: bool,
     pub can_prev: bool,
     pub can_seek: bool,
-    /// How many apps offer something to play.
+    /// How many apps offer something to play. Zero for an offline snapshot.
     pub sources: usize,
 }
 impl Track {
@@ -53,7 +53,7 @@ impl PartialEq for Track {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
     /// Sessions came or went; look again.
     Sessions,
@@ -67,6 +67,7 @@ pub enum Cmd {
     Seek(f64),
     /// Follow the next app that has something to play.
     Other,
+    Pin(String),
     Players,
     Preview(u64, Button),
 }
@@ -231,7 +232,7 @@ impl Watch {
         let send = |c: Cmd| {
             let tx = tx.clone();
             move || {
-                let _ = tx.send(c);
+                let _ = tx.send(c.clone());
                 Ok(())
             }
         };
@@ -278,10 +279,95 @@ fn read(s: &Session, song: &(String, String, Option<Arc<Pixels>>), sources: usiz
     })
 }
 
-pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Sender<Cmd> {
+// Only keep the pinned player's last song, separate from exported settings.
+// A track with zero sources is a snapshot, never a transport for another app.
+fn snapshot(app: &str, title: String, artist: String, cover: Option<Arc<Pixels>>) -> Track {
+    Track { app: app.into(), title, artist, cover, playing: false, position: 0.0, duration: 0.0, at: Instant::now(), can_next: false, can_prev: false, can_seek: false, sources: 0 }
+}
+
+fn spotifast_song(json: &str) -> Option<(String, String)> {
+    let history: serde_json::Value = serde_json::from_str(json).ok()?;
+    let track = history.get(0)?.get("track")?;
+    let title = track.get("name")?.as_str()?.trim();
+    let artists = track["artists"].as_array()?.iter().filter_map(|a| a["name"].as_str()).collect::<Vec<_>>().join(", ");
+    (!title.is_empty()).then(|| (title.into(), artists))
+}
+
+fn previous(app: &str) -> Option<Track> {
+    if app.is_empty() {
+        return None;
+    }
+    let dir = crate::util::data_dir();
+    let file = dir.join("last-player.json");
+    let (source, title, artist): (String, String, String) = smooth_core::store::load(&file);
+    let mut cached = (source == app && !title.is_empty()).then(|| {
+        let cover = image::load(&dir.join("last-cover.png").to_string_lossy(), 400).ok().map(Arc::new);
+        snapshot(app, title, artist, cover)
+    });
+    if app.eq_ignore_ascii_case("spotifast.exe") {
+        if let Some(base) = std::env::var_os("LOCALAPPDATA") {
+            let path = std::path::PathBuf::from(base).join("paolino/spotifast/data/history.json");
+            let modified = |p: &std::path::Path| p.metadata().and_then(|m| m.modified()).ok();
+            if cached.is_none() || modified(&path) >= modified(&file) {
+                if let Some((title, artist)) = crate::util::read(path).and_then(|s| spotifast_song(&s)) {
+                    if cached.as_ref().is_none_or(|t| t.title != title || t.artist != artist) {
+                        cached = Some(snapshot(app, title, artist, None));
+                    }
+                }
+            }
+        }
+    }
+    cached
+}
+
+fn remember(t: Option<&Track>) {
+    let dir = crate::util::data_dir();
+    let file = dir.join("last-player.json");
+    let png = dir.join("last-cover.png");
+    let _ = std::fs::remove_file(&png);
+    if let Some(t) = t {
+        if smooth_core::store::save(&file, &(&t.app, &t.title, &t.artist)).is_ok() {
+            if let Some(art) = &t.cover {
+                let _ = image::save_png(&png, art);
+            }
+        }
+    } else {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+#[test]
+fn history_uses_newest_track_and_all_artists() {
+    assert_eq!(spotifast_song(r#"[{"track":{"name":"Newest","artists":[{"name":"A"},{"name":"B"}]}},{"track":{"name":"Older"}}]"#), Some(("Newest".into(), "A, B".into())));
+    assert!(spotifast_song("[]").is_none());
+    assert!(spotifast_song("incomplete").is_none());
+}
+
+fn choose<T: Clone>(all: &[T], pinned: &str, picked: Option<&str>, name: impl Fn(&T) -> String, current: impl FnOnce() -> Option<T>) -> Option<T> {
+    let find = |app: &str| all.iter().find(|s| name(s) == app).cloned();
+    if pinned.is_empty() {
+        picked.and_then(find).or_else(current)
+    } else {
+        find(pinned)
+    }
+}
+
+#[test]
+fn pin_survives_absence_without_falling_back() {
+    let select = |apps: &[&'static str], pin| choose(apps, pin, None, |s| s.to_string(), || Some("browser"));
+    assert_eq!(select(&["browser"], "music"), None);
+    assert_eq!(select(&["browser", "music"], "music"), Some("music"));
+    assert_eq!(select(&["browser", "music"], ""), Some("browser"));
+}
+
+pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>, mut pinned: String) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
     crate::util::thread("media", move || {
+        let mut saved = previous(&pinned);
+        if saved.is_some() {
+            post(saved.clone());
+        }
         let Some(m) = manager() else { return };
         let send = own.clone();
         let _ = m.CurrentSessionChanged(&TypedEventHandler::new(move |_, _| {
@@ -298,7 +384,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         let mut song = (String::new(), String::new(), None);
         // Has a missing cover been asked for a second time?
         let mut again = false;
-        let mut last: Option<Track> = None;
+        let mut last = saved.clone();
         let (mut news, mut wish) = (News { sessions: true, ..Default::default() }, None);
         let mut transports = Vec::new();
         let mut players = Vec::new();
@@ -334,14 +420,24 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 }
             }
             let name = |s: &Session| s.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default();
-            if wish == Some(Cmd::Other) && all.len() > 1 {
-                let at = watch.as_ref().and_then(|w| all.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
-                picked = Some(name(&all[(at + 1) % all.len()]));
+            if let Some(Cmd::Pin(app)) = &wish {
+                remember(None);
+                pinned.clone_from(app);
+                saved = previous(&pinned);
+                picked = None;
+                news.sessions = true;
+            }
+            if pinned.is_empty() && wish == Some(Cmd::Other) && all.len() > 1 {
+                let at = watch.as_ref().and_then(|w| all.iter().position(|s| *s == w.session)).unwrap_or(0);
+                let current = name(&all[at]);
+                picked = (1..all.len()).map(|i| name(&all[(at + i) % all.len()])).find(|id| !id.is_empty() && *id != current);
             }
             if news.sessions || wish == Some(Cmd::Other) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| m.GetCurrentSession().ok());
+                let chosen = choose(&all, &pinned, picked.as_deref(), name, || m.GetCurrentSession().ok());
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
+                    song = Default::default();
+                    again = false;
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());
                     news.song = true;
                 }
@@ -375,6 +471,18 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 song = Default::default();
             }
             let now = watch.as_ref().and_then(|w| read(&w.session, &song, all.len()).ok()).filter(|t| !t.title.is_empty());
+            if !pinned.is_empty() {
+                if let Some(t) = &now {
+                    let next = snapshot(&pinned, t.title.clone(), t.artist.clone(), t.cover.clone());
+                    if saved.as_ref() != Some(&next) {
+                        remember(Some(&next));
+                        saved = Some(next);
+                    }
+                } else if news.sessions && pinned.eq_ignore_ascii_case("spotifast.exe") {
+                    saved = previous(&pinned).or(saved);
+                }
+            }
+            let now = now.or_else(|| saved.clone());
             if now != last {
                 last = now.clone();
                 post(now);
@@ -394,9 +502,9 @@ mod tests {
     #[test]
     fn news_come_together_and_wishes_at_once() {
         let (tx, rx) = channel();
-        [Cmd::Players, Cmd::Changed, Cmd::Song, Cmd::Changed].iter().for_each(|c| tx.send(*c).unwrap());
+        [Cmd::Players, Cmd::Changed, Cmd::Song, Cmd::Changed].into_iter().for_each(|c| tx.send(c).unwrap());
         assert_eq!(gather(Cmd::Changed, &rx), (News { players: true, song: true, sessions: false }, None));
-        [Cmd::Toggle, Cmd::Changed].iter().for_each(|c| tx.send(*c).unwrap());
+        [Cmd::Toggle, Cmd::Changed].into_iter().for_each(|c| tx.send(c).unwrap());
         assert_eq!(gather(Cmd::Sessions, &rx), (News { sessions: true, ..Default::default() }, Some(Cmd::Toggle)));
         assert_eq!(rx.try_recv(), Ok(Cmd::Changed), "what came later is still there");
     }

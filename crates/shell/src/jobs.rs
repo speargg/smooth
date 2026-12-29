@@ -33,6 +33,7 @@ impl Turn {
         self.0.load(SeqCst) == turn
     }
 }
+pub static JUMPS: Turn = Turn(AtomicU64::new(0));
 pub static WEATHER: Turn = Turn(AtomicU64::new(0));
 pub static TOWNS: Turn = Turn(AtomicU64::new(0));
 pub static CALENDARS: Turn = Turn(AtomicU64::new(0));
@@ -40,6 +41,7 @@ pub static GITHUB: Turn = Turn(AtomicU64::new(0));
 
 /// Everything that arrives from other threads. A number in front is the turn it belongs to.
 pub enum Msg {
+    Jumps(u64, os::jump::List),
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
     Players(Vec<os::media::Player>),

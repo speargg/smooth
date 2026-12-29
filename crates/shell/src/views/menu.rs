@@ -29,13 +29,13 @@ pub fn question(st: &State, id: &str) -> String {
     };
     tr("Uninstall {}?").replace("{}", &name)
 }
-fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
+fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
     let i = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: false });
     let bad = |glyph, label: &str, act| Some(Item { glyph, label: label.into(), act, bad: true });
     match m {
         Menu::App(id) => {
             let t = st.tasks.iter().find(|t| t.id == *id);
-            let windows = st.windows_on(id, monitor).len();
+            let windows = st.windows_on(id, ctx.monitor).len();
             let open = windows > 0;
             let game = id.starts_with("steam:");
             let mut v = vec![];
@@ -65,7 +65,26 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
                 // Last, where Windows has it.
                 v.push(i(g::CLOSE, if windows > 1 { tr("Close all windows") } else { tr("Close") }, Act::CloseApp(id.clone())));
             }
-            v
+            // Keep the window actions reachable on small screens. Reserve room for
+            // browser tasks even if the app also supplies a long history.
+            let free = ctx.h - height(&v) - 32.0;
+            let mut rows = ((free - 2.0 * GAP) / ROW) as usize;
+            let mut extra = vec![];
+            let tasks = &st.jumps.tasks;
+            let recent = &st.jumps.recent;
+            let reserve = if tasks.is_empty() || rows < 4 { 0 } else { 1 + tasks.len().min(2) };
+            for (heading, glyph, entries, limit) in [(tr("Recent"), g::CLOCK, recent, rows.saturating_sub(reserve)), (tr("Shortcuts"), g::WINDOW, tasks, rows)] {
+                let n = entries.len().min(6).min(rows.min(limit).saturating_sub(1));
+                if n == 0 {
+                    continue;
+                }
+                extra.push(i(QUESTION, heading, Act::None));
+                extra.extend(entries[..n].iter().map(|e| i(glyph, &e.title, Act::Jump(e.clone()))));
+                extra.push(None);
+                rows -= n + 1;
+            }
+            extra.extend(v);
+            extra
         }
         Menu::StartApp(id) => {
             let [run, pins, gone] = search::with_app(st, id);
@@ -170,17 +189,21 @@ fn items(st: &State, monitor: isize, m: &Menu) -> Vec<Option<Item>> {
     }
 }
 
+fn height(v: &[Option<Item>]) -> f32 {
+    14.0 + v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>()
+}
+
 pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
-    let v = items(st, ctx.monitor, m);
+    let v = items(st, ctx, m);
     let w = v.iter().flatten().map(|i| sh.measure(&i.label, 13.0, if i.glyph == QUESTION { 600 } else { 400 }, None).0 - if i.glyph == QUESTION { 28.0 } else { 0.0 });
     let w = w.fold(120.0, f32::max).min(320.0);
-    (w.ceil() + 68.0, v.iter().map(|i| if i.is_some() { ROW } else { GAP }).sum::<f32>() + 14.0)
+    (w.ceil() + 68.0, height(&v))
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
     let c = ui.c;
     let mut a = ui.p.area().inset(7.0, 7.0);
-    for i in items(ui.st, ui.ctx.monitor, m) {
+    for i in items(ui.st, ui.ctx, m) {
         let Some(i) = i else {
             let r = a.cut_top(GAP);
             ui.p.fill(rect(r.x + 8.0, r.cy() - 0.5, r.w - 16.0, 1.0), 0.0, c.line);
@@ -201,4 +224,18 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
         q.cut_left(12.0);
         ui.text(&i.label, q, 13.0, 400, col);
     }
+}
+
+#[test]
+fn close_is_last_after_end_task() {
+    use smooth_platform::{util::SystemLook, wins::Win};
+    let mut st = State::new(Default::default(), SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+    st.owner.insert(1, "app".into());
+    st.wins.push(Win { hwnd: 1, title: String::new(), aumid: String::new(), exe: String::new(), pid: 1, minimized: false, monitor: 1 });
+    let entry = smooth_platform::jump::Entry { title: "Private".into(), target: "browser".into(), args: "--private".into() };
+    st.jumps.tasks.push(entry);
+    let menu = items(&st, Ctx { apps: 1, monitor: 1, w: 1000.0, h: 650.0 }, &Menu::App("app".into()));
+    assert!(height(&menu) < 650.0);
+    let actions: Vec<_> = menu.into_iter().flatten().map(|i| i.act).collect();
+    assert!(matches!(actions.as_slice(), [_, Act::Jump(_), .., Act::EndTask(_), Act::CloseApp(_)]));
 }

@@ -29,6 +29,14 @@ pub struct Cx<'a> {
     pub lens: &'a Lens,
 }
 
+fn shade(cx: &Cx, what: &What) -> f32 {
+    if matches!(what, What::Island(_)) {
+        1.0 - cx.st.cfg.look.bar_brightness as f32 / 100.0
+    } else {
+        0.0
+    }
+}
+
 const TILE: f32 = 480.0;
 /// Where strip `i` begins and how high it is. It ends on a whole pixel, or two strips would share one,
 /// and what is translucent would show a line there.
@@ -883,6 +891,7 @@ impl Surface {
     /// `anchor`: the point that stays while the glass grows.
     pub fn new(cx: &Cx, style: &GlassStyle, overlay: (f32, f32), what: &What, r: Rect, anchor: (f32, f32)) -> Result<Surface> {
         let glass = Glass::new(cx.gfx, overlay)?;
+        glass.shade.SetOpacity(shade(cx, what))?;
         if matches!(what, What::Menu(_)) {
             glass.over()?;
         }
@@ -901,6 +910,9 @@ impl Surface {
         let key = views::key(cx.st, what);
         let mut change = views::change(&self.key, &key);
         let other = self.what != *what;
+        if other {
+            self.glass.shade.SetOpacity(shade(cx, what))?;
+        }
         if change == views::Change::InPlace && other && !views::flows(&self.what, what) {
             change = views::Change::Page;
         }
@@ -958,6 +970,7 @@ impl Surface {
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
+        self.glass.shade.SetOpacity(shade(cx, &self.what))?;
         self.glass.style(style, &cx.st.pal)?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);

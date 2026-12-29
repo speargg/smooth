@@ -333,6 +333,8 @@ fn look(l: &mut List) {
         tr("Live blurs what is behind; wallpaper costs less"),
         picks!(cfg.look.glass, look.glass; tr("Live") => Glass::Live, tr("Wallpaper") => Glass::Wallpaper, tr("Solid") => Glass::Solid),
     );
+    let brightness = cfg.look.bar_brightness;
+    l.amount(tr("Bar brightness"), &smooth_core::i18n::percent(brightness), (brightness as f32 - 10.0) / 90.0, Slide::BarBrightness);
     if let Some(q) = l.row(tr("Tint"), tr("How strongly the glass is coloured"), 230.0) {
         let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
         l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
@@ -527,6 +529,11 @@ fn home(l: &mut List) {
     l.toggle(tr("Notifications"), "", cfg.home.notifications, |c| c.home.notifications ^= true);
     l.toggle(tr("Calendar"), "", cfg.home.calendar, |c| c.home.calendar ^= true);
     l.section(tr("Music"));
+    if !cfg.home.pinned_player.is_empty() {
+        l.button(tr("Pinned player"), &st.app_name(&cfg.home.pinned_player), tr("Unpin"), Act::Set(std::rc::Rc::new(|c| c.home.pinned_player.clear())));
+    } else if st.apps.iter().any(|a| a.name.eq_ignore_ascii_case("Spotifast")) {
+        l.button("Spotifast", "", tr("Pin player"), Act::Set(std::rc::Rc::new(|c| c.home.pinned_player = "spotifast.exe".into())));
+    }
     l.toggle(tr("Show new songs in the pill"), tr("For a moment, also while it shows something else"), cfg.home.new_songs, |c| c.home.new_songs ^= true);
     l.section(tr("Focus"));
     l.pick(tr("Length"), "", picks!(cfg.home.focus_minutes, home.focus_minutes; "15" => 15, "25" => 25, "45" => 45, "60" => 60, "90" => 90));
