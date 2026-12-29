@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.1
+
+### Fixed
+
+- Notifications appear in the pill promptly again. Previously, some appeared several seconds late or only when another notification arrived.
+- Clicking a notification from Discord or many other Electron apps now opens the conversation that sent it.
+
 ## 0.8.0
 
 - Let WinUtil control Spotifast while Smooth shows its icon, volume bar and percentage for a moment. Pin the player on the music card. Under Home panel → Music, “Show pinned player volume” leaves the volume keys to other apps while a player is pinned. Switch this off to use your usual shortcut settings.
