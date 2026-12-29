@@ -5,6 +5,7 @@ use crate::overlay::{grows_from, panel_owner, Slot};
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
+use crate::win;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
@@ -13,6 +14,7 @@ use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::{feeds, quickadd, Rect};
 use smooth_platform::{apps, audio, clipboard, media, net, notify, power, taskbar, tray, util, wallpaper, wins};
 use std::time::{Duration, Instant};
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
 
 /// Where an action was started.
 #[derive(Clone, Copy)]
@@ -38,11 +40,17 @@ fn brings_nothing(a: &Act) -> bool {
             | Act::EndTask(_)
             | Act::EndProcess(_)
             | Act::Set(_)
+            | Act::Only(_)
             | Act::RestartExplorer
     )
 }
 
 impl App {
+    /// Switch something of the network on or off. Answers from before that do not count.
+    fn switch(&mut self, c: net::Cmd) {
+        self.switched += 1;
+        let _ = self.to.net.send(c);
+    }
     pub fn show_desktop(&mut self) {
         self.close(false);
         if !taskbar::toggle_desktop() {
@@ -206,6 +214,10 @@ impl App {
                 self.st.tab = t;
                 self.dirty |= topic::VIEW;
             }
+            Act::Only(key) => {
+                self.st.only = key;
+                self.dirty |= topic::VIEW;
+            }
             Act::Paste(id) => self.paste(id),
             Act::StashCopy(id) => self.copy_item(id),
             Act::Sort(s) => self.sort_clips(s),
@@ -305,32 +317,68 @@ impl App {
             }
 
             Act::Session(s) => {
+                // As in Windows, Shift with Restart leads to the recovery options.
+                let shift = win::held(VK_SHIFT);
                 self.close(false);
                 self.save_now();
                 match s {
                     Session::Lock => util::session::lock(),
                     Session::Sleep => util::session::sleep(),
+                    Session::Hibernate => util::session::hibernate(),
                     Session::SignOut => util::session::sign_out(),
-                    Session::Restart => util::session::restart(),
+                    Session::Restart => util::session::restart(shift),
                     Session::ShutDown => util::session::shut_down(),
                 }
             }
 
             Act::Wifi(on) => {
                 self.st.net.wifi = Some(on);
-                let _ = self.to.net.send(net::Cmd::WifiPower(on));
+                self.switch(net::Cmd::WifiPower(on));
                 if on {
                     self.after(Tick::Rescan, 0);
                 }
                 self.dirty |= topic::NET;
             }
             Act::RefreshWifi => self.after(Tick::Rescan, 0),
-            Act::Bluetooth(on) => {
-                self.st.net.bluetooth = Some(on);
-                let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
+            Act::Airplane(on) => {
+                self.st.net.airplane = Some(on);
+                if on {
+                    for x in [&mut self.st.net.wifi, &mut self.st.net.bluetooth] {
+                        *x = x.map(|_| false);
+                    }
+                }
+                self.switch(net::Cmd::Airplane(on));
                 self.dirty |= topic::NET;
             }
+            Act::Hotspot(on) => {
+                self.st.net.hotspot = Some(on);
+                self.switch(net::Cmd::Hotspot(on));
+                self.dirty |= topic::NET;
+            }
+            Act::Vpn(name, on) => {
+                let _ = self.to.net.send(net::Cmd::Vpn(name, on));
+            }
+            Act::Night(on) => {
+                self.st.night = Some(on);
+                // Windows may miss one of two changes made at the same time.
+                self.later(Tick::Night, 150);
+                self.dirty |= topic::POWER;
+            }
+            Act::AllDark(on) => {
+                self.st.all_dark = on;
+                util::thread("dark mode", move || util::set_all_dark(on));
+                self.dirty |= topic::POWER;
+            }
+            Act::Bluetooth(on) => {
+                self.st.net.bluetooth = Some(on);
+                self.switch(net::Cmd::BluetoothPower(on));
+                self.dirty |= topic::NET;
+            }
+            Act::Device(id, connect) => {
+                let _ = self.to.net.send(net::Cmd::Ask(id, connect));
+            }
             Act::Connect(ssid, ask) => {
+                (self.st.wifi_open, self.st.wifi_forget, self.st.wifi_show) = (None, None, false);
                 if ask {
                     self.st.drafts.insert(Field::WifiPassword, TextBox::default());
                     self.st.wifi_ask = Some(ssid);
@@ -341,8 +389,30 @@ impl App {
                     let _ = self.to.net.send(net::Cmd::Connect(ssid, None));
                 }
             }
+            Act::Network(ssid) => {
+                let open = (self.st.wifi_open.as_ref() != Some(&ssid)).then_some(ssid);
+                self.set_field(None);
+                self.forget_password();
+                self.st.wifi_open = open;
+                self.dirty |= topic::VIEW;
+            }
             Act::Disconnect => {
+                self.st.wifi_open = None;
+                self.dirty |= topic::VIEW;
                 let _ = self.to.net.send(net::Cmd::Disconnect);
+            }
+            Act::ShowPassword => {
+                self.st.wifi_show ^= true;
+                self.dirty |= topic::VIEW | topic::EDIT;
+            }
+            Act::AskForget(ssid) => {
+                self.st.wifi_forget = ssid;
+                self.dirty |= topic::VIEW;
+            }
+            Act::Forget(ssid) => {
+                (self.st.wifi_open, self.st.wifi_forget) = (None, None);
+                self.dirty |= topic::VIEW;
+                let _ = self.to.net.send(net::Cmd::Forget(ssid));
             }
             Act::Output(id) => {
                 self.st.sound.device.clone_from(&id);
@@ -358,6 +428,10 @@ impl App {
                 self.st.sound.muted ^= true;
                 let _ = self.to.audio.send(audio::Cmd::ToggleMute);
                 self.dirty |= topic::SOUND;
+            }
+            // Shown only once it is true: somebody relies on not being heard.
+            Act::Quiet(on) => {
+                let _ = self.to.audio.send(audio::Cmd::MuteMicrophones(on));
             }
             Act::MuteApp(exe, on) => {
                 for s in self.st.sound.sessions.iter_mut().filter(|s| s.exe == exe) {
@@ -648,6 +722,7 @@ impl App {
                     let _ = self.to.net.send(net::Cmd::Connect(ssid, Some(self.st.draft(f).to_string())));
                 }
                 clear(self);
+                self.st.wifi_show = false;
                 self.set_field(None);
                 self.dirty |= topic::VIEW;
             }

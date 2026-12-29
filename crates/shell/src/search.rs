@@ -155,10 +155,11 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, a, s + known + habit(&a.id)));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let commands: [(&'static str, char, Act); 14] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
+        ("Hibernate", g::HIBERNATE, Act::Session(Session::Hibernate)),
         ("Restart", g::RESTART, Act::Session(Session::Restart)),
         ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
         ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
@@ -171,7 +172,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Weather", g::SUN, Act::Open(What::Weather)),
     ];
     for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() {
+        if name == "Weather" && st.weather.is_none() || name == "Hibernate" && !st.can_hibernate {
             continue;
         }
         // Nobody wants the computer to restart because of a slip in "reset".
@@ -332,6 +333,14 @@ mod tests {
         // Some have it in their Start menu.
         (st.apps[0].name, st.apps[0].target) = ("Device Manager".into(), r"C:\Windows\system32\devmgmt.msc".into());
         assert!(matches!(&hits(&st)[..], [Hit { act: Act::Launch(_), .. }]));
+    }
+    #[test]
+    fn hibernate_is_found_only_while_windows_has_it() {
+        let mut st = state();
+        let found = |st: &State| results(st, "hiber").iter().any(|h| matches!(h.act, Act::Session(Session::Hibernate)));
+        assert!(!found(&st));
+        st.can_hibernate = true;
+        assert!(found(&st));
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {

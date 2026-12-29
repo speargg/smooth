@@ -482,12 +482,33 @@ pub fn reaches(h: isize, monitor: isize, (l, t, r, b): (i32, i32, i32, i32)) -> 
         if IsZoomed(w).as_bool() && MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST).0 as isize != monitor {
             return false;
         }
-        let mut q = RECT::default();
-        // Without the invisible edges that are there to be grabbed.
-        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() && GetWindowRect(w, &mut q).is_err() {
+        seen(w).is_some_and(|q| q.left < r && q.right > l && q.top < b && q.bottom > t)
+    }
+}
+/// Where a window is, without the invisible edges that are there to be grabbed.
+fn seen(w: HWND) -> Option<RECT> {
+    let mut q = RECT::default();
+    unsafe {
+        if DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut q as *mut _ as _, size_of::<RECT>() as u32).is_err() {
+            GetWindowRect(w, &mut q).ok()?;
+        }
+    }
+    Some(q)
+}
+fn covers(r: RECT, q: RECT) -> bool {
+    r.left <= q.left && r.top <= q.top && r.right >= q.right && r.bottom >= q.bottom
+}
+/// Does a window take all the room there is for windows on a monitor? Most are maximised then, but some that draw their own
+/// title bar only make themselves that large.
+pub fn fills(h: isize, monitor: isize) -> bool {
+    unsafe {
+        let w = hwnd(h);
+        let m = MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST);
+        if m.0 as isize != monitor || IsIconic(w).as_bool() {
             return false;
         }
-        q.left < r && q.right > l && q.top < b && q.bottom > t
+        let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        IsZoomed(w).as_bool() || GetMonitorInfoW(m, &mut i).as_bool() && seen(w).is_some_and(|r| covers(r, i.rcWork))
     }
 }
 fn is_shell_overlay(class: &str, exe: &str) -> bool {

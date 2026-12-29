@@ -2,6 +2,7 @@
 #![allow(non_snake_case)] // for `IPolicyConfig`, whose names are not ours
 use crate::util::{process_path, take};
 use crate::Post;
+use smooth_core::hush::{out, Hush};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::time::Duration;
@@ -30,6 +31,8 @@ pub struct Session {
 pub struct Sound {
     pub volume: f32,
     pub muted: bool,
+    /// Whether all microphones are muted; `None` when there is none, or nobody has asked yet.
+    pub quiet: Option<bool>,
     /// Id of the output in use; empty when there is none.
     pub device: String,
     pub devices: Vec<Device>,
@@ -47,6 +50,10 @@ pub enum Cmd {
     SessionMute(String, bool),
     /// Keep the per-app list fresh; only while someone is looking at it.
     Watch(bool),
+    /// The same for the microphones.
+    WatchMicrophones(bool),
+    /// Mute every microphone, or let them hear again.
+    MuteMicrophones(bool),
 }
 
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
@@ -140,6 +147,14 @@ fn devices(e: &IMMDeviceEnumerator) -> Result<Vec<Device>> {
             out.push(Device { id: take(d.GetId()?), name: p.GetValue(&key)?.to_string(), headphones: matches!(form as i32, 3 | 5) });
         }
         Ok(out)
+    }
+}
+
+/// The microphones that are there. This does not listen to any of them.
+fn microphones(e: &IMMDeviceEnumerator) -> Result<Vec<(String, IMMDevice)>> {
+    unsafe {
+        let c = e.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+        (0..c.GetCount()?).map(|i| c.Item(i).and_then(|d| Ok((take(d.GetId()?), d)))).collect()
     }
 }
 
@@ -242,6 +257,11 @@ impl Ears {
 }
 
 /// Runs until the sender is dropped.
+/// The sound Windows plays for a new volume. Whoever has chosen none there hears none.
+pub fn chime() {
+    let _ = unsafe { PlaySoundW(w!("SystemDefault"), None, SND_ALIAS | SND_ASYNC | SND_NODEFAULT) };
+}
+
 pub fn start(post: Post<Sound>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();
@@ -257,6 +277,9 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
         let mut open: Option<(IMMDevice, IAudioEndpointVolume, String)> = None;
         let mut last = Sound::default();
         let mut watch = false;
+        let mut listen = false;
+        let mut inputs: Vec<(String, IAudioEndpointVolume)> = vec![];
+        let mut hush = Hush::default();
         let mut next = Cmd::Refresh;
         // Taken from the queue, but not yet its turn.
         let mut kept = None;
@@ -314,9 +337,30 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                     }
                 }
                 Cmd::Watch(w) => watch = *w,
+                Cmd::WatchMicrophones(w) => listen = *w,
                 _ => {}
             }
-            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), ..Default::default() };
+            let there = if listen { microphones(&e).unwrap_or_default() } else { vec![] };
+            if !there.iter().map(|m| &m.0).eq(inputs.iter().map(|m| &m.0)) {
+                for (_, v) in inputs.drain(..) {
+                    let _ = v.UnregisterControlChangeNotify(&on_volume);
+                }
+                for (id, d) in there {
+                    if let Ok(v) = d.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None) {
+                        let _ = v.RegisterControlChangeNotify(&on_volume);
+                        inputs.push((id, v));
+                    }
+                }
+            }
+            let muted = || -> Vec<(String, bool)> { inputs.iter().map(|(id, v)| (id.clone(), v.GetMute().is_ok_and(|m| m.as_bool()))).collect() };
+            if let Cmd::MuteMicrophones(mute) = &next {
+                let list = hush.set(&muted(), *mute);
+                for (_, v) in inputs.iter().filter(|m| list.contains(&m.0)) {
+                    let _ = v.SetMute(*mute, std::ptr::null());
+                }
+            }
+            let quiet = if listen { out(&muted()) } else { last.quiet };
+            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), quiet, ..Default::default() };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());

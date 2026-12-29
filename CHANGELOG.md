@@ -25,6 +25,26 @@ Not released yet. This is what is in so far; more is on its way.
 - The wheel turns the calendar of the home panel, by weeks or by months.
 - AI limits: accounts of T3 Code are found when it works in WSL, too, and a click on a notification of the Claude app opens the session it came
   from.
+- The bar has a left and a right end now. Drag any island there, also the pill and the clock, or choose its place under Settings → Islands.
+  What stays in the middle is still centred.
+- A layout "As in Windows" under Settings → Bar puts Start and the apps on the left, and the clock and the rest on the right. "Reset the
+  layout" brings the old one back, and "Lock the layout" keeps everything from being dragged by accident.
+- With several screens, each one can have a bar or not, hide it by itself or not, and leave out islands. Choose the screen at the top of the
+  pages Bar and Islands.
+- Choose how far the bar is from the edge of the screen, down to touching it.
+- A strip of glass behind the bar, from side to side: always, or only while a window is maximised. Off by default, under Settings → Bar.
+- A thin line can show where a hidden bar comes out. It turns amber when a program wants you. Off by default.
+- Hibernate is in the power menu and in search, on computers where Windows can do it.
+- Hold Shift while you click Restart, and Windows starts into its recovery options.
+- Paired headphones and speakers can be connected and disconnected in quick settings. The list says when that is under way and when it did
+  not work.
+- A new page in the settings, "Quick settings", chooses the tiles and puts them in order.
+- New tiles, off until you want them: dark mode of Windows, airplane mode, hotspot, VPN, battery saver, and one that mutes all microphones.
+- The night light tile switches night light itself.
+- A Wi-Fi network can be forgotten.
+- Percentages on the sliders for volume and brightness (off until you switch them on).
+- One brightness slider for all screens, for those who want it (off).
+- A sound after changing the volume, as in Windows (off).
 
 ### Better
 
@@ -53,6 +73,15 @@ Not released yet. This is what is in so far; more is on its way.
 - A calendar can be up to 32 MB. One that is larger says so instead of staying empty.
 - Smooth does less while nothing changes, during a game and while the screen is off.
 - Smooth starts on a fresh Windows, without anything else to install. In the Xbox mode of Windows the bar stays off the screen.
+- The size is a slider now, from 70 to 150 %, instead of four steps.
+- The settings say so when an island finds no room on your screen.
+- Islands can be dragged while the settings are open.
+- A click on the Wi-Fi network in use asks before it disconnects.
+- The Wi-Fi list says which network is being joined, stays complete meanwhile, and the password can be shown while you type it.
+- The wheel turns the volume and the brightness up and down over their sliders in quick settings.
+- A right click on a tile opens the page Windows has for it, and on the volume slider the choice of the output.
+- The sound page has buttons to the pages of Windows for spatial sound and for an output of its own for each app.
+- Mice, keyboards and other devices in the Bluetooth list lead to their page in Windows.
 
 ### Fixed
 
@@ -96,6 +125,10 @@ Not released yet. This is what is in so far; more is on its way.
 - The colours and the wallpaper in the pill follow at once when the wallpaper changes.
 - The last two icons missing on Windows 10 are there.
 - Smooth goes on looking for updates after you switched that on. It looked only once.
+- The date and the clock stand on one line. At 100 % the clock could be a pixel lower.
+- Wi-Fi networks with other than plain English letters in their name can be joined.
+- The switches for Wi-Fi and Bluetooth no longer jump back for a moment after a click.
+- Headphones count as connected only when sound can reach them.
 
 ## 0.6.0
 

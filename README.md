@@ -16,11 +16,11 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 ## What it does
 
 **The bar** has one island per thing: apps, date and weather, memory, processor, disks, network, AI plan limits, GitHub
-activity, screen time, wallpaper. Drag islands and apps to reorder them. Icons grow under the pointer, windows show live
-previews that can be dragged to where the window should go, a program that wants you turns amber. It appears on every
-screen, at the bottom or at the top, and always in the middle, whatever is on it. It can hide by itself, always or only
-while a window reaches it: touch the edge of the screen and it comes out from under the pointer, spreading to both
-sides.
+activity, screen time, wallpaper. Drag islands and apps to reorder them, within the middle of the bar or to one of its
+ends, or put them all on one strip of glass from side to side. Icons grow under the pointer, windows show live previews
+that can be dragged to where the window should go, a program that wants you turns amber. It appears on every screen, at
+the bottom or at the top. It can hide by itself, always or only while a window reaches it: touch the edge of the screen
+and it comes out from under the pointer, spreading to both sides.
 
 Hover over a player on the bar to play, pause or skip tracks from its window preview. Smooth shows the controls the
 player offers to Windows when it can match the app to a single media session. Turn off *Settings → Home panel → Music*
@@ -61,7 +61,9 @@ this pace. The numbers come from what other programs keep on your computer: [T3 
 permission, and a click opens that thread. Off until you switch it on under *Notifications*.
 
 **Quick settings** hold Wi-Fi, Bluetooth, sound output, a volume for every app, brightness (external monitors too), power
-mode, colour picker, night light, and the icons other programs keep in the notification area.
+mode, colour picker, night light, and the icons other programs keep in the notification area. The tiles can be chosen and
+put in order under *Settings → Quick settings*, where more of them wait: dark mode, airplane mode, hotspot, VPN, battery
+saver and muting the microphones.
 
 ![Light theme: weather, home panel and Start](docs/images/light.jpg)
 
@@ -86,6 +88,7 @@ or another language is [a small change](CONTRIBUTING.md#languages).
 | drag a window's preview | move the window there, also to another screen; <kbd>Esc</kbd> puts it back |
 | drag a file onto an app and wait | its window comes forward, or its windows to choose from |
 | right click | menu; <kbd>Shift</kbd>+right click on a notification-area icon to pin it, unpin it or end its program |
+| <kbd>Shift</kbd>+*Restart* | restart into the recovery options of Windows |
 
 Each of these can be handed back to Windows in the settings.
 
@@ -93,7 +96,8 @@ Turn on *Settings → Bar → Floating panels* to open Start, search, quick sett
 If the bar is at the top, panels open below it. Turn the switch off to let the islands expand again.
 
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*. With a bar on every screen, *Open apps* below it chooses
-whether each shows all open apps or only those with a window on that screen.
+whether each shows all open apps or only those with a window on that screen. With several monitors, *Settings for* at the top of the pages *Bar*
+and *Islands* chooses one of them: whether it has a bar, when that hides, and which islands are left out there.
 
 Turn on *Settings → Islands → Show desktop* for a button in the corner that works like <kbd>Win</kbd>+<kbd>D</kbd>.
 Click it to show the desktop and click again to bring your windows back. Drag it along the bar to move it.
@@ -200,7 +204,8 @@ may be left out. For several accounts, give a list of these, or `{"accounts": [.
 ## Known limits
 
 - Virtual desktops and Win+Tab stay with Windows.
-- Night light and casting have no public interface, so those tiles open the page Windows has for them.
+- Night light has no public interface. Its tile switches it as long as Windows writes it down the way it does today, and
+  otherwise opens the page Windows has for it. Casting has none either, so that tile always opens the page.
 - While a program that runs as administrator is in front, Windows keeps its keys from normal programs, and some games do the same. The Start
   menu of Windows may be seen there for a moment before the one of Smooth takes its place, and Alt+Tab is the one of Windows.
 - Some parts have only been tested with made-up data, because the computer they were written on does not have the hardware:

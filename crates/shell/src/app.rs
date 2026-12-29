@@ -11,7 +11,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, AppsOn, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, AppsOn, Backing, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme, Tile};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
@@ -84,6 +84,8 @@ pub enum Tick {
     Files,
     Towns,
     Rescan,
+    /// Switch night light, once the clicks have stopped.
+    Night,
     Weather,
     Calendars,
     Github,
@@ -97,6 +99,8 @@ pub enum Tick {
     Clean,
     Save,
     Restyle,
+    /// The sliders for the place and the size of the bar are at rest.
+    Settled,
     Display,
     Trim,
     /// The second click of a double click on a tray icon did not come.
@@ -207,6 +211,12 @@ pub struct App {
     pub screens: Vec<Overlay>,
     pub shown: Shown,
     pub dirty: u32,
+    /// How many times something of the network was switched on or off.
+    pub switched: u32,
+    /// Whether the audio thread keeps an eye on the microphones.
+    microphones: bool,
+    /// What the network thread keeps an eye on.
+    watched: net::Watch,
     timers: Vec<(Tick, Instant)>,
     /// What to show if no other song follows.
     next_track: Option<media::Track>,
@@ -373,6 +383,9 @@ impl App {
             screens: vec![],
             shown: Shown::default(),
             dirty: topic::ALL,
+            switched: 0,
+            microphones: false,
+            watched: Default::default(),
             timers: vec![],
             next_track: None,
             unsaved: Unsaved::default(),
@@ -618,9 +631,11 @@ impl App {
             }
         }
     }
-    /// Can the whole bar be seen on some screen? Next to a game it can, on another one.
-    fn on_show(&self) -> bool {
-        self.visible && self.screens.iter().any(|s| s.side == Side::Here)
+
+    /// Can one of these islands be seen on some screen? One that found no room there cannot. Next to a game it can, on
+    /// another screen.
+    fn shows(&self, which: impl Fn(Island) -> bool) -> bool {
+        self.visible && self.screens.iter().any(|s| s.side == Side::Here && s.bar.iter().any(|b| which(b.0)))
     }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
@@ -628,9 +643,8 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let measured = |i: &Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
-        let on_bar = self.on_show() && self.st.cfg.bar.order.iter().any(measured);
-        if let Some(ms) = measure_every(on_bar, widget.is_some_and(|i| measured(&i)), self.game, self.looks) {
+        let measured = |i: Island| matches!(i, Island::Memory | Island::Cpu | Island::Disk | Island::Network);
+        if let Some(ms) = measure_every(self.shows(measured), widget.is_some_and(measured), self.game, self.looks) {
             if !self.waiting(Tick::Stats) {
                 self.after(Tick::Stats, ms);
             }
@@ -701,7 +715,7 @@ impl App {
                     Some(What::Widget(i)) => Some(*i),
                     _ => None,
                 };
-                let disk_bar = self.on_show() && self.st.cfg.bar.order.contains(&Island::Disk);
+                let disk_bar = self.shows(|i| i == Island::Disk);
                 let ask = StatsAsk {
                     disks: widget == Some(Island::Disk) || disk_bar,
                     disk_activity: widget == Some(Island::Disk) || disk_bar && self.st.cfg.bar.disk == DiskShows::Activity,
@@ -806,6 +820,13 @@ impl App {
                 let _ = self.to.net.send(cmd);
                 self.after(Tick::Rescan, 10_000);
             }
+            Tick::Night => {
+                if let Some(on) = self.st.night {
+                    os::night::switch(on);
+                }
+                self.st.night = os::night::get();
+                self.dirty |= topic::POWER;
+            }
             Tick::Weather => {
                 if let Some(t) = &self.st.cfg.weather.town {
                     jobs::weather(&self.link, t);
@@ -823,13 +844,13 @@ impl App {
                 if !self.st.cfg.feeds.github.is_empty() {
                     jobs::github(&self.link, &self.st.cfg.feeds.github);
                     // On the bar it is looked at all the time.
-                    let minutes = if self.st.cfg.bar.order.contains(&Island::Github) { 15 } else { 60 };
+                    let minutes = if self.st.cfg.bar.zone(Island::Github).is_some() { 15 } else { 60 };
                     self.after(Tick::Github, minutes * 60_000);
                 }
             }
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
-                self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
+                self.after(Tick::Limits, if self.st.cfg.bar.zone(Island::Ai).is_some() { 60_000 } else { 600_000 });
             }
             Tick::Agents if self.st.cfg.alerts.agents != Agents::Off => {
                 let now = smooth_platform::agents::root().and_then(|r| smooth_platform::agents::stamp(&r));
@@ -856,6 +877,15 @@ impl App {
             Tick::Save => self.save(),
             Tick::Reread => self.reread(),
             Tick::Restyle => self.restyle(),
+            // Everything is built anew for another size, which would pull a slider from under the pointer.
+            Tick::Settled if matches!(self.grab, crate::input::Grab::Slide(..)) => self.after(Tick::Settled, 300),
+            Tick::Settled => {
+                if let Some(size) = self.st.size.take() {
+                    self.set(|c| c.general.size = size);
+                }
+                self.reserve();
+                self.look_around();
+            }
             Tick::Display => self.rebuild(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
@@ -923,6 +953,10 @@ impl App {
                 // SPI_SETDESKWALLPAPER
                 if what == 0x14 {
                     self.wallpaper();
+                }
+                let dark = util::all_dark();
+                if std::mem::replace(&mut self.st.all_dark, dark) != dark {
+                    self.dirty |= topic::POWER;
                 }
                 let look = util::system_look();
                 if look != self.st.look {
@@ -1166,7 +1200,10 @@ impl App {
                     }
                 }
             }
-            Msg::Net(n) => {
+            Msg::Net(mut n) => {
+                if n.switched != self.switched {
+                    n.keep_switches(&st.net);
+                }
                 if st.net != n {
                     st.net = n;
                     self.dirty |= topic::NET;
@@ -1467,18 +1504,26 @@ impl App {
     pub fn wallpaper(&self) {
         let glass = self.wallpaper_glass();
         // The accent colour needs the main screen only.
-        let n = if glass || self.st.cfg.bar.order.contains(&Island::Wallpaper) { self.screens.len() } else { 1 };
+        let n = if glass || self.st.cfg.bar.zone(Island::Wallpaper).is_some() { self.screens.len() } else { 1 };
         let v = self.screens.iter().take(n).map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect();
         jobs::wallpaper(&self.link, v, glass);
     }
 
-    fn monitors(&self) -> Vec<util::Monitor> {
+    /// The screens that get a bar. Notes on the way which ones there are to choose from.
+    fn monitors(&mut self) -> Vec<util::Monitor> {
         let all = util::monitors();
+        let displays = Display::list(&all, &util::monitor_names());
+        if self.st.displays != displays {
+            self.st.displays = displays;
+            self.dirty = topic::ALL;
+        }
         match self.run.screens {
-            0 if self.st.cfg.bar.all_screens => all,
-            0 => all.into_iter().take(1).collect(),
+            0 => self.with_bar(&self.st.cfg).into_iter().map(|n| all[n].clone()).collect(),
             bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
+    }
+    fn with_bar(&self, c: &Config) -> Vec<usize> {
+        c.bar.bars(&self.st.displays.iter().map(|d| d.key.as_str()).collect::<Vec<_>>())
     }
     fn build(&mut self) -> Result<()> {
         self.screens.clear();
@@ -1493,6 +1538,7 @@ impl App {
         }
         self.st.monitor = self.screens.first().map_or(0, |s| s.m.id);
         self.st.main = self.st.monitor;
+        self.st.bars = self.screens.iter().map(|s| s.m.id).collect();
         let px = if self.screens.iter().any(|s| s.scale > 1.55) { 96 } else { 64 };
         if crate::icons::SIZE.swap(px, Relaxed) != px {
             self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
@@ -1605,11 +1651,13 @@ impl App {
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        // A hidden bar at the top has to hear of the window in front being maximised, to leave it its buttons.
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.bar.hide == Hide::Always && c.bar.edge == Edge::Top, Relaxed);
-        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial && !self.xbox;
+        // Nothing else tells that a window was maximised by its button. A hidden bar at the top has to know it too, to
+        // leave the window in front its buttons.
+        let follow = |h: Hide| h == Hide::Covered || h == Hide::Always && c.bar.edge == Edge::Top;
+        wins::FOLLOW.store(c.bar.backing == Backing::Filled || self.screens.iter().any(|s| follow(self.st.hide_on(s.m.id))), Relaxed);
+        let on = c.bar.reserve_space && c.general.replace_taskbar && !self.run.trial && !self.xbox;
         for s in &mut self.screens {
-            s.reserve(&self.st, on);
+            s.reserve(&self.st, on && self.st.hide_on(s.m.id) == Hide::Never);
         }
     }
 
@@ -1733,13 +1781,20 @@ impl App {
         self.reached.clear();
         for s in &self.screens {
             let reaches = |w: &wins::Win| wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
-            if self.st.cfg.bar.hide == Hide::Covered && in_sight(&self.st.wins, &behind).any(reaches) {
+            if self.st.hide_on(s.m.id) == Hide::Covered && in_sight(&self.st.wins, &behind).any(reaches) {
                 self.reached.push(s.m.id);
             }
             // What is in front on that screen decides, not only what has the keyboard.
             let top = in_sight(&self.st.wins, &behind).find(|w| w.monitor == s.m.id).map(|w| w.hwnd);
             if self.xbox || [Some(front).filter(|h| !behind.contains(h)), top].into_iter().flatten().any(|h| wins::fullscreen(h) == Some(s.m.id)) {
                 covered.push(s.m.id);
+            }
+        }
+        for s in &mut self.screens {
+            // What is full screen has no bar next to it.
+            let filled = self.st.cfg.bar.backing == Backing::Filled && !covered.contains(&s.m.id) && self.st.wins.iter().any(|w| !w.minimized && wins::fills(w.hwnd, s.m.id));
+            if std::mem::replace(&mut s.filled, filled) != filled {
+                self.dirty |= topic::VIEW;
             }
         }
         let front_is_game = !covered.is_empty() && {
@@ -1760,8 +1815,8 @@ impl App {
             }
             self.dirty |= topic::CLOCK;
         }
-        let top = self.st.cfg.bar.edge == Edge::Top && self.st.cfg.bar.hide != Hide::Never;
         for s in &mut self.screens {
+            let top = self.st.cfg.bar.edge == Edge::Top && self.st.hide_on(s.m.id) != Hide::Never;
             let on = top && self.st.wins.iter().any(|w| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.corner()));
             s.spare(&self.st, on);
         }
@@ -1790,9 +1845,11 @@ impl App {
         for n in 0..self.screens.len() {
             let id = self.screens[n].m.id;
             let full = if self.game { taken(&self.covered, id) } else { self.covered.contains(&id) };
-            self.screens[n].keep_off(&self.st, full);
+            if self.screens[n].keep_off(&self.st, full) {
+                self.dirty |= topic::CLOCK;
+            }
             let s = &self.screens[n];
-            let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
+            let away = full || self.st.hide_on(id) == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);
@@ -1855,7 +1912,7 @@ impl App {
         self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0)) && !s.spares(self.pointer().0)
     }
     fn near(&self, s: &Overlay) -> bool {
-        self.depth(s).is_some_and(|d| (d as f32) < 80.0 * s.scale)
+        self.depth(s).is_some_and(|d| (d as f32) < (72.0 + self.st.cfg.bar.distance) * s.scale)
     }
 
     fn power(&mut self) -> bool {
@@ -1978,8 +2035,22 @@ impl App {
         self.soft = true;
         self.dirty |= topic::VIEW;
     }
+    /// Say which of the tiles are being looked at. Nobody reads anything for the others.
+    fn watch(&mut self, panel: Option<&What>) {
+        let main = matches!(panel, Some(What::Quick(Quick::Main)));
+        let has = |t| main && self.st.cfg.quick.tiles.contains(&t);
+        let microphones = has(Tile::Microphones);
+        let net = net::Watch { hotspot: has(Tile::Hotspot), vpn: has(Tile::Vpn) || matches!(panel, Some(What::Quick(Quick::Vpn))) };
+        if std::mem::replace(&mut self.microphones, microphones) != microphones {
+            let _ = self.to.audio.send(audio::Cmd::WatchMicrophones(microphones));
+        }
+        if std::mem::replace(&mut self.watched, net) != net {
+            let _ = self.to.net.send(net::Cmd::Watch(net));
+        }
+    }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
+        self.watch(Some(w));
         self.st.mixer = false;
         let watch = matches!(w, What::Quick(Quick::Sound));
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
@@ -1987,6 +2058,7 @@ impl App {
             What::Start => {
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
+                self.st.can_hibernate = util::session::can_hibernate();
                 self.set_field(Some(Field::Search));
                 self.refresh_apps();
                 if self.st.cfg.search.recent {
@@ -2007,7 +2079,14 @@ impl App {
                         self.after(Tick::Rescan, 0);
                     }
                     Quick::Main => {
+                        self.st.all_dark = util::all_dark();
+                        // Until it is written down, our own change is the newer one.
+                        if !self.waiting(Tick::Night) {
+                            self.st.night = os::night::get();
+                        }
                         let _ = self.to.net.send(net::Cmd::Refresh);
+                        // The tile names the one that is connected.
+                        let _ = self.to.net.send(net::Cmd::Devices);
                     }
                     _ => {}
                 }
@@ -2050,10 +2129,12 @@ impl App {
         self.commit_field();
         self.set_field(None);
         self.forget_password();
+        self.st.only = None;
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
         }
         let _ = self.to.audio.send(audio::Cmd::Watch(false));
+        self.watch(None);
         self.show_focus(None);
         self.soft = false;
         self.switch_cursor = None;
@@ -2086,7 +2167,8 @@ impl App {
         self.before = 0;
     }
     pub fn forget_password(&mut self) {
-        self.st.wifi_ask = None;
+        (self.st.wifi_ask, self.st.wifi_open, self.st.wifi_forget) = (None, None, None);
+        self.st.wifi_show = false;
         self.st.drafts.remove(&Field::WifiPassword);
     }
     pub fn close_menu(&mut self) {
@@ -2108,6 +2190,9 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.show_focus(None);
+        if what == What::Menu(Menu::Power) {
+            self.st.can_hibernate = util::session::can_hibernate();
+        }
         self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
@@ -2469,7 +2554,7 @@ impl App {
             }
             self.after(Tick::Restyle, 25);
         }
-        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {
+        if was.general.size != now.general.size || was.bar.edge != now.bar.edge || self.with_bar(&was) != self.with_bar(&now) {
             let open = self.shown.panel.clone();
             self.start_over();
             // Stay in the settings while trying things out.
@@ -2479,7 +2564,8 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide)
+            let hides: Vec<Hide> = self.st.displays.iter().map(|d| c.bar.hide_on(&d.key)).collect();
+            (hides, g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.home.notifications, c.bar.reserve_space, c.bar.hide, c.bar.backing)
         };
         if g(&was) != g(&now) {
             self.take_over();
@@ -2527,13 +2613,13 @@ impl App {
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
         }
-        if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
+        if now.bar.zone(Island::Disk).is_some() && (was.bar.zone(Island::Disk).is_none() || was.bar.disk != now.bar.disk) {
             self.later(Tick::Stats, 0);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);
         }
-        if now.bar.order.contains(&Island::Wallpaper) && !was.bar.order.contains(&Island::Wallpaper) {
+        if now.bar.zone(Island::Wallpaper).is_some() && was.bar.zone(Island::Wallpaper).is_none() {
             self.wallpaper();
         }
         self.dirty = topic::ALL;
