@@ -54,8 +54,9 @@ impl Date {
         r.d = self.d.min(r.month_len());
         r
     }
-    pub fn week_start(&self, monday: bool) -> Self {
-        self.add(-(if monday { self.weekday() } else { (self.weekday() + 1) % 7 } as i64))
+    /// The day its week began, when weeks begin with that weekday.
+    pub fn week_start(&self, first: usize) -> Self {
+        self.add(-(((self.weekday() + 7 - first) % 7) as i64))
     }
     pub fn at(&self, minutes: i64) -> i64 {
         self.days() * DAY + minutes * 60
@@ -103,11 +104,18 @@ pub fn stamp(secs: i64) -> String {
 }
 
 pub fn clock(minutes: i64, h24: bool) -> String {
+    time(minutes, h24, String::new())
+}
+/// The same down to the second.
+pub fn clock_seconds(secs: i64, h24: bool) -> String {
+    time(minutes(secs), h24, format!(":{:02}", secs.rem_euclid(60)))
+}
+fn time(minutes: i64, h24: bool, seconds: String) -> String {
     let (h, m) = (minutes / 60 % 24, minutes % 60);
     if h24 {
-        format!("{h}:{m:02}")
+        format!("{h}:{m:02}{seconds}")
     } else {
-        crate::i18n::half_day(h >= 12).replace("{}", &format!("{}:{m:02}", if h % 12 == 0 { 12 } else { h % 12 }))
+        crate::i18n::half_day(h >= 12).replace("{}", &format!("{}:{m:02}{seconds}", if h % 12 == 0 { 12 } else { h % 12 }))
     }
 }
 
@@ -119,6 +127,12 @@ pub fn countdown(secs: i64) -> String {
     } else {
         format!("{}:{:02}", s / 60, s % 60)
     }
+}
+
+/// Whether to tell now, so many seconds before, that something starts. `last`: when that was asked before. A computer that
+/// slept through that moment is only told what has not begun, or just has.
+pub fn soon(start: i64, before: i64, last: i64, now: i64) -> bool {
+    (last + 1..=now).contains(&(start - before)) && start > now - 300
 }
 
 /// `4h 13m`, `8m`, `20s`.
@@ -151,13 +165,23 @@ pub fn exact(secs: i64) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn a_reminder_comes_once_and_not_too_late() {
+        let (start, ten) = (36_000, 600);
+        assert!(!soon(start, ten, 35_300, 35_360));
+        assert!(soon(start, ten, 35_360, 35_420));
+        assert!(!soon(start, ten, 35_420, 35_480), "once is enough");
+        assert!(soon(start, ten, 30_000, 36_200), "asleep in between, but it has only just begun");
+        assert!(!soon(start, ten, 30_000, 40_000));
+    }
+    #[test]
     fn round_trips_and_weekdays() {
         for z in -200_000..200_000 {
             assert_eq!(Date::from_days(z).days(), z);
         }
         assert_eq!(Date::new(2026, 12, 24).weekday(), 3); // Thursday
-        assert_eq!(Date::new(2026, 12, 24).week_start(true), Date::new(2026, 12, 21));
-        assert_eq!(Date::new(2026, 12, 24).week_start(false), Date::new(2026, 12, 20));
+        assert_eq!(Date::new(2026, 12, 24).week_start(0), Date::new(2026, 12, 21));
+        assert_eq!(Date::new(2026, 12, 24).week_start(6), Date::new(2026, 12, 20));
+        assert_eq!([24, 25, 26].map(|d| Date::new(2026, 12, d).week_start(5).d), [19, 19, 26]);
         assert_eq!(Date::new(2026, 1, 31).add_months(1), Date::new(2026, 2, 28));
         assert_eq!(Date::new(2026, 1, 15).add_months(-1), Date::new(2025, 12, 15));
     }
@@ -180,6 +204,8 @@ mod tests {
     fn formats() {
         assert_eq!(stamp(Date::new(2026, 12, 25).at(14 * 60 + 3) + 7), "2026-12-25 140307");
         assert_eq!(clock(13 * 60 + 5, true), "13:05");
+        assert_eq!((clock_seconds(5 * 60 + 7, false), clock_seconds(5 * 60 + 7, true)), ("12:05:07 AM".into(), "0:05:07".into()));
+        assert_eq!(clock_seconds(Date::new(2026, 12, 25).at(12 * 60 + 32) + 5, false), "12:32:05 PM");
         assert_eq!(countdown(3723), "1:02:03");
         assert_eq!(span(4 * 3600 + 13 * 60), "4h 13m");
         assert_eq!((span(0), span(4), span(59), span(61), exact(90)), ("0m".into(), "4s".into(), "59s".into(), "1m".into(), "1m 30s".into()));

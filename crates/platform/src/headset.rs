@@ -12,7 +12,7 @@ use windows::Win32::System::Com::*;
 /// An output or a microphone. Headphones usually have more than one.
 pub struct End {
     /// The device it is a part of. This number is the same everywhere in Windows, and a name is not.
-    pub of: GUID,
+    pub of: u128,
     /// Whether the device is there for sound right now.
     pub open: bool,
     pub(crate) driver: String,
@@ -26,7 +26,7 @@ fn end(d: &IMMDevice) -> Result<End> {
     unsafe {
         let of = PropVariantToGUID(&d.OpenPropertyStore(STGM_READ)?.GetValue(&OF)?)?;
         let t: IDeviceTopology = d.Activate(CLSCTX_ALL, None)?;
-        Ok(End { of, open: d.GetState()? == DEVICE_STATE_ACTIVE, driver: take(t.GetConnector(0)?.GetDeviceIdConnectedTo()?) })
+        Ok(End { of: of.to_u128(), open: d.GetState()? == DEVICE_STATE_ACTIVE, driver: take(t.GetConnector(0)?.GetDeviceIdConnectedTo()?) })
     }
 }
 /// All of them, also those of devices that are not connected.
@@ -41,7 +41,7 @@ pub fn ends() -> Vec<End> {
 
 /// Ask a paired device to connect or to let go. That takes a moment, and only `ends` tells whether it has worked.
 /// `false`: nobody took the request.
-pub fn ask(device: GUID, on: bool) -> bool {
+pub fn ask(device: u128, on: bool) -> bool {
     let id = if on { KSPROPERTY_ONESHOT_RECONNECT } else { KSPROPERTY_ONESHOT_DISCONNECT };
     let p = KSIDENTIFIER { Anonymous: KSIDENTIFIER_0 { Anonymous: KSIDENTIFIER_0_0 { Set: KSPROPSETID_BtAudio, Id: id.0 as u32, Flags: KSPROPERTY_TYPE_GET } } };
     let Ok(all) = devices() else { return false };

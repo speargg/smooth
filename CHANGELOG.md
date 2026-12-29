@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.0
+
+- Let WinUtil control Spotifast while Smooth shows its icon, volume bar and percentage for a moment. Pin the player on the music card. Under Home panel → Music, “Show pinned player volume” leaves the volume keys to other apps while a player is pinned. Switch this off to use your usual shortcut settings.
+- Right-click Start for Task Manager and other Windows tools. Win+X opens the same menu.
+- Choose a player directly with the dots on the music card, or pin one to keep its last song visible. Your pin and bar brightness settings carry over.
+- The bar can now run vertically or as one strip. Apps can show badges, progress and recent items. Start supports folders and a list by letter.
+- This update also brings lyrics, a calendar panel, a stopwatch, virtual desktops, clipboard encryption, more languages and improved touch support from the original Smooth project.
+
 ## 0.7.0
 
 ### New
