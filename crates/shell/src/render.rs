@@ -1213,3 +1213,50 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.towns = vec![];
     st
 }
+
+#[test]
+fn shared_settings_navigation_and_island_rows() -> Result<()> {
+    use smooth_core::config::Zone;
+    let _queue = unsafe {
+        RoInitialize(RO_INIT_SINGLETHREADED)?;
+        CreateDispatcherQueueController(DispatcherQueueOptions { dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_STA })?
+    };
+    let gfx = Gfx::new()?;
+    let ctx = Ctx { apps: 10, monitor: 1, w: 1920., h: 1080. };
+    let mut st = demo(true, None, None);
+    let render = |st: &State, page: Page| -> Result<(Out, Out)> {
+        let mut chrome = Out::default();
+        let mut body = Out::default();
+        gfx.offscreen(880, 620, 1., |p| {
+            let mut ui = Ui::new(p, st, ctx);
+            views::settings::draw(&mut ui, page);
+            chrome = ui.done();
+            if let Some((r, h)) = chrome.body {
+                p.inner(rect(0., 0., r.w, h), |p| {
+                    let mut ui = Ui::new(p, st, ctx);
+                    views::settings::body(&mut ui, page);
+                    body = ui.done();
+                });
+            }
+        })?;
+        Ok((chrome, body))
+    };
+    let positions = |body: Out| {
+        [tr("Show desktop"), tr("Tray icons"), tr("An arrow for the other tray icons")]
+            .map(|name| body.spots.iter().find(|s| s.label == name || s.detail == name).unwrap_or_else(|| panic!("Missing {name}")).r.y)
+    };
+    st.cfg.bar.put(Island::WinUtil, None);
+    let before = positions(render(&st, Page::Islands)?.1);
+    st.cfg.bar.put(Island::WinUtil, Some(Zone::Right));
+    assert_eq!(before, positions(render(&st, Page::Islands)?.1));
+    winutil::preview_page(4);
+    let field = |out: Out| out.spots.iter().find(|s| matches!(s.act, Act::Field(Field::Find))).unwrap().r;
+    assert_eq!(field(render(&st, Page::General)?.0), field(render(&st, Page::WinUtil(4))?.0));
+    st.drafts.insert(Field::Find, TextBox::new("Turn off LEDs"));
+    for page in [Page::General, Page::WinUtil(4)] {
+        assert!(render(&st, page)?.1.spots.iter().any(|s| matches!(s.act, Act::WinUtil(4))));
+    }
+    st.drafts.insert(Field::Find, TextBox::new("Show desktop"));
+    assert!(render(&st, Page::WinUtil(4))?.1.spots.iter().any(|s| s.detail == tr("Show desktop")));
+    Ok(())
+}

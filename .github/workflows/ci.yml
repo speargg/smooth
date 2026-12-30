@@ -74,6 +74,9 @@ jobs:
           target/release/smooth.exe --render settings-general general-light.png light pl
           target/release/smooth.exe --render settings-islands islands.png de
           target/release/smooth.exe --render settings-pins pins.png
+          target/release/smooth.exe --render settings-pins tray.png scroll=540
+          target/release/smooth.exe --render settings-pins batteries.png scroll=9000
+          target/release/smooth.exe --render settings-winutil compact.png screen=800x640 scale=1.25
           target/release/smooth.exe --render settings-winutil winutil.png
           target/release/smooth.exe --render settings-lighting lighting.png light pl
           target/release/smooth.exe --render settings-find-led search.png
@@ -86,8 +89,8 @@ jobs:
             ui-previews/
 
   # One requested fork release, from the exact x64 binary tested above.
-  publish-090:
-    if: github.event_name == 'push' && github.repository == 'speargg/smooth' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Smooth 0.9.0 with verified Video Shrink tools and corrected panel controls'
+  publish-091:
+    if: github.event_name == 'push' && github.repository == 'speargg/smooth' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Smooth 0.9.1 with unified settings and WinUtil search'
     needs: [check, release]
     runs-on: ubuntu-latest
     permissions:
@@ -97,7 +100,7 @@ jobs:
       artifact-metadata: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.9.0
+      TAG: v0.9.1
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,7 +112,7 @@ jobs:
       - name: Verify the version and prepare release assets
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          grep -qx 'version = "0.9.0"' Cargo.toml
+          grep -qx 'version = "0.9.1"' Cargo.toml
           awk -v v="${TAG#v}" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
           cd out

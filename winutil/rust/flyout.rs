@@ -590,7 +590,15 @@ pub fn video_drop(files: Vec<String>) {
     }
 }
 pub fn editing() -> bool {
-    with(|s| s.edit != 0 || s.page == SHOT && shot::editing() || s.page == CLIP && s.clipboard.searching || s.page == VIDEO && video::editing()).unwrap_or_default()
+    with(|s| {
+        s.edit != 0
+            || s.page == APPS && cpu_ui::editing()
+            || s.page == MOUSE && mouse_editing()
+            || s.page == SHOT && shot::editing()
+            || s.page == CLIP && s.clipboard.searching
+            || s.page == VIDEO && video::editing()
+    })
+    .unwrap_or_default()
 }
 pub enum Input {
     Move,
@@ -619,6 +627,7 @@ pub fn input(action: Input, x: i32, y: i32) {
             }
             Input::Up => (WM_LBUTTONUP, 0),
             Input::Wheel(delta) => (WM_MOUSEWHEEL, (delta as u16 as usize) << 16),
+            Input::Key(VK_BACK) if s.page == APPS && cpu_ui::editing() || s.page == SHOT && shot::editing() => (WM_CHAR, VK_BACK as usize),
             Input::Key(k) => (WM_KEYDOWN, k as usize),
             Input::Character(c) => (WM_CHAR, c as usize),
         };

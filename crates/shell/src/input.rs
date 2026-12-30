@@ -190,10 +190,12 @@ impl App {
         }
         let sheet = self.screens[n].surface(Slot::Sheet)?;
         let r = sheet.rect;
-        if !matches!(sheet.what, What::Settings(Page::WinUtil(_))) || !r.contains(x, y) || x - r.x < 232. || y - r.y < 66. {
+        let local = if self.st.rtl { r.right() - x } else { x - r.x };
+        let u = crate::views::tools::logical_x(r.w, local);
+        if !matches!(sheet.what, What::Settings(Page::WinUtil(_))) || !r.contains(x, y) || u < 232. || y - r.y < 66. {
             return None;
         }
-        Some(((x - r.x) as i32, (y - r.y) as i32))
+        Some((u as i32, (y - r.y) as i32))
     }
     fn moved(&mut self, h: isize, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };

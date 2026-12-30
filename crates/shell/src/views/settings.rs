@@ -67,6 +67,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     ui.field(nav.cut_top(34.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 13.0);
     nav.cut_top(8.0);
     let finding = finding(ui.st);
+    let step = (nav.h / Page::ALL.len() as f32).min(38.);
     let mut pages = Vec::new();
     if let Some(t) = &tools {
         pages.push(Page::WinUtil(0));
@@ -77,13 +78,18 @@ pub fn draw(ui: &mut Ui, p: Page) {
             let w = (foot.w / t.footer.len() as f32).min(36.);
             for id in &t.footer {
                 let (gl, name) = tool_label(*id);
-                ui.icon_button(foot.cut_left(w), gl, name, Act::WinUtil(*id)).role = Role::Radio(!finding && t.current == *id);
+                let r = foot.cut_left(w);
+                let on = !finding && t.current == *id;
+                if on {
+                    ui.out.ring = Some((r, 12.));
+                }
+                ui.icon_button(r, gl, name, Act::WinUtil(*id)).role = Role::Radio(on);
             }
         }
     } else {
         pages.extend(Page::ALL)
     }
-    let step = (nav.h / pages.len() as f32).min(38.);
+    let step = (nav.h / pages.len() as f32).min(step);
     for x in pages {
         let r = nav.cut_top(step).inset(0., 1.);
         let (gl, name, on, action) = if let Page::WinUtil(id) = x {
@@ -157,7 +163,7 @@ fn fill(ui: &mut Ui, a: Rect, dry: bool, p: Page) -> f32 {
     let mut first = true;
     for &(id, setting, aliases) in TOOLS {
         let name = tool_label(id).1;
-        if mentions(query, &["WinUtil", name, english(name).unwrap_or(""), setting, aliases]) {
+        if setting_matches(query, &["WinUtil", name, english(name).unwrap_or(""), setting, aliases]) {
             if first {
                 l.section("WinUtil");
                 first = false;
@@ -168,6 +174,15 @@ fn fill(ui: &mut Ui, a: Rect, dry: bool, p: Page) -> f32 {
     l.a.h
 }
 
+// Hardware abbreviations should not match the end of a word such as “installed”.
+fn setting_matches(query: &str, texts: &[&str]) -> bool {
+    mentions(query, texts)
+        && query.split_whitespace().all(|word| {
+            let key = word.to_ascii_lowercase();
+            !matches!(key.as_str(), "led" | "rgb" | "cpu" | "gpu" | "fps" | "smt" | "usb")
+                || texts.iter().any(|text| text.split(|c: char| !c.is_alphanumeric()).any(|part| part.get(..key.len()).is_some_and(|p| p.eq_ignore_ascii_case(&key))))
+        })
+}
 fn tool_label(id: i32) -> (char, &'static str) {
     match id {
         0 => (g::HOME, tr("Home")),
@@ -246,7 +261,7 @@ impl List<'_, '_, '_> {
         let Some(f) = &mut self.find else { return true };
         // Those who read about a setting in English find it in every language.
         let texts = [title, sub, f.section].map(|t| [t, english(t).unwrap_or("")]).concat();
-        if !mentions(self.ui.st.draft(Field::Find), &texts) {
+        if !setting_matches(self.ui.st.draft(Field::Find), &texts) {
             return false;
         }
         if let Some(p) = f.page.take() {
@@ -612,7 +627,9 @@ fn rows(l: &mut List, p: Page) {
     let cfg = &l.ui.st.cfg;
     // While something is looked for this is done for every page, and then only what is found is worth the time.
     if l.find.is_some() || cfg.reset(&keys) != *cfg {
-        l.a.cut_top(8.0);
+        if l.find.is_none() {
+            l.a.cut_top(8.0);
+        }
         l.button(what, tr("What you pinned, hid or named stays"), tr("Reset"), Act::Open(What::Menu(Menu::Reset(p))));
     }
 }
@@ -1585,6 +1602,8 @@ mod tests {
     use super::*;
     #[test]
     fn search_covers_all_tools_and_only_existing_pages() {
+        assert!(!setting_matches("led", &["already installed"]));
+        assert!(setting_matches("led", &["Turn off LEDs"]));
         for m in winutil::modules() {
             assert!(TOOLS.iter().any(|row| row.0 == m.id), "{}", m.name);
         }

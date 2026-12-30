@@ -9,7 +9,7 @@ pub mod quick;
 pub mod settings;
 pub mod start;
 pub mod switcher;
-mod tools;
+pub(crate) mod tools;
 pub mod update;
 pub mod welcome;
 pub mod widgets;

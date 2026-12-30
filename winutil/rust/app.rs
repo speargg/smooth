@@ -23,7 +23,8 @@ pub(crate) fn send(event: Event) {
     }
 }
 
-pub fn start(notify: impl Fn(Event) + Send + Sync + 'static) {
+pub fn start(gfx: &std::rc::Rc<smooth_compose::Gfx>, notify: impl Fn(Event) + Send + Sync + 'static) {
+    render::composition::HOST.set(std::rc::Rc::downgrade(gfx));
     let _ = NOTIFY.set(Box::new(notify));
     initialize();
 }

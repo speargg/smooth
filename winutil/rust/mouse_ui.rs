@@ -761,6 +761,9 @@ pub(crate) unsafe extern "C" fn wu_mouse_choose(h: HWND, active: unsafe extern "
         }
     })
 }
+pub(crate) fn mouse_editing() -> bool {
+    STATE.with_borrow(|s| s.ui.edit != Idle)
+}
 #[no_mangle]
 pub(crate) unsafe extern "C" fn wu_mouse_input(msg: u32, key: usize, data: isize, pt: POINT, active: bool, level: unsafe extern "C" fn(*const u16, i32)) -> i32 {
     STATE.with(|c| c.try_borrow_mut().map_or(0, |mut s| s.input(msg, key, data, pt, active, level)))

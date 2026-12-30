@@ -401,7 +401,6 @@ pub(crate) fn editing() -> bool {
 }
 pub fn initialize(h: HWND, settings_ini: &Path) {
     unsafe {
-        SetCurrentProcessExplicitAppUserModelID(w!("speargg.WinUtil"));
         RegSetKeyValueW(HKEY_CURRENT_USER, w!(r"Software\Classes\AppUserModelId\speargg.WinUtil"), w!("DisplayName"), REG_SZ, w!("WinUtil").cast(), 16);
         with_state(|s| {
             s.hwnd = h;

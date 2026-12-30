@@ -595,7 +595,7 @@ impl App {
         std::mem::forget(os::files::watch(&util::data_dir(), move || link.send(Msg::DataChanged)));
         if !a.run.trial && !a.run.hands_off {
             let link = a.link.clone();
-            winutil::start(move |event| link.send(Msg::WinUtil(event)));
+            winutil::start(&a.gfx, move |event| link.send(Msg::WinUtil(event)));
         }
         a.watch_sources();
         a.refresh_apps();

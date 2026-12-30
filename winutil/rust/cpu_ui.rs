@@ -401,6 +401,9 @@ pub fn click(h: HWND, id: i32, delta: i32) {
         }
     })
 }
+pub fn editing() -> bool {
+    STATE.with_borrow(|u| u.input.is_some() || u.page == Page::Running && u.typing)
+}
 pub fn input(h: HWND, msg: u32, key: usize, _data: isize, active: bool) -> bool {
     if msg == DRIVER_RESULT {
         with(|u, c| u.finish(c, h, false));

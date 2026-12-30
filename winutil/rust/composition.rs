@@ -8,7 +8,7 @@ use windows::{
 };
 use windows_sys::Win32::{Foundation::RECT, UI::WindowsAndMessaging::HICON};
 pub(crate) unsafe fn screenshot_gfx() -> Result<Rc<Gfx>> {
-    Gfx::new()
+    HOST.with_borrow(|gfx| gfx.upgrade().map_or_else(Gfx::new, Ok))
 }
 pub enum Draw {
     Toggle(RECT, bool),
@@ -20,6 +20,7 @@ pub enum Draw {
     Clip(Option<RECT>),
 }
 thread_local! {
+    pub(crate) static HOST:RefCell<std::rc::Weak<Gfx>>=const{RefCell::new(std::rc::Weak::new())};
     static LIST:RefCell<Option<Vec<Draw>>>=const{RefCell::new(None)};
 }
 pub fn record(op: Draw) -> bool {
