@@ -190,20 +190,19 @@ impl Shell {
     fn settings_page(&self, p: &mut Panel) {
         let prefs = &self.prefs;
         let (menu, sleep) = self.chords();
-        let capturing = shortcut::wu_capturing();
         p.section("Navigation");
         p.value(10, "Modules", "Manage  ›");
         p.gap(8);
         p.section("Shortcuts");
         p.detailed_toggle(3, "Menu shortcut", "Open WinUtil from anywhere", prefs.menu_hotkey_enabled);
         if prefs.menu_hotkey_enabled {
-            p.value(4, "Open WinUtil", if capturing { "Press keys…".into() } else { menu.label() })
+            p.value(4, "Open WinUtil", if shortcut::capturing(false) { "Press keys…".into() } else { menu.label() })
         }
         let y = p.y;
         let assigned = prefs.sleep[0] != 0;
         p.add(rect(18, y, 342, y + 50), 0, Card, "", false);
-        p.add(rect(26, y, 195, y + 50), 7, Text, "M27Q X power", false);
-        p.add(rect(196, y + 8, if assigned { 313 } else { 333 }, y + 42), 7, Button, if capturing { "Press keys…".into() } else { sleep.label() }, false);
+        p.add(rect(26, y, 195, y + 50), 0, Text, "M27Q X power", false);
+        p.add(rect(196, y + 8, if assigned { 313 } else { 333 }, y + 42), 7, Button, if shortcut::capturing(true) { "Press keys…".into() } else { sleep.label() }, false);
         if assigned {
             p.add(rect(314, y + 7, 339, y + 43), 8, Icon, "\u{e711}", false)
         }

@@ -46,7 +46,10 @@ pub(super) fn draw(ui: &mut Ui) {
                     ui.plate(r, 14., if hover { pal.track } else { pal.card });
                     let mut q = r.inset(14., 0.);
                     let icon = q.cut_left(42.).center(34., 34.);
-                    if let Some(bitmap) = ui.st.icon(path).filter(|_| !path.is_empty()) {
+                    let app = ui.st.apps.iter().find(|a| !path.is_empty() && (a.id.eq_ignore_ascii_case(path) || a.target.eq_ignore_ascii_case(path)));
+                    let name = app.filter(|a| !a.name.is_empty()).map_or(name.as_str(), |a| a.name.as_str());
+                    let bitmap = app.and_then(|a| ui.st.app_icon(&a.id)).or_else(|| if path.is_empty() { None } else { ui.st.icon(path) });
+                    if let Some(bitmap) = bitmap {
                         ui.p.image_fit(&bitmap, icon, 1.);
                     } else {
                         ui.p.icon(crate::ui::g::GAMEPAD, icon, 24., pal.accent);

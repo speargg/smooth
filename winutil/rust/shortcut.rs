@@ -238,9 +238,12 @@ pub(crate) unsafe extern "C" fn wu_finish_capture(accept: bool, menu: &mut Chord
     }
     changed
 }
+pub(crate) fn capturing(sleep: bool) -> bool {
+    STATE.with_borrow(|s| s.capture == Some(sleep))
+}
 #[no_mangle]
 pub(crate) unsafe extern "C" fn wu_chord_label(chord: &Chord, sleep: bool, out: *mut u16, capacity: usize) -> usize {
-    let text = if STATE.with_borrow(|s| s.capture == Some(sleep)) { "Press keys, then release...".into() } else { chord.label() };
+    let text = if capturing(sleep) { "Press keys, then release...".into() } else { chord.label() };
     let mut n = 0;
     for v in text.encode_utf16().take(capacity) {
         out.add(n).write(v);

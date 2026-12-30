@@ -1267,6 +1267,21 @@ fn shared_settings_navigation_and_island_rows() -> Result<()> {
     let before = positions(render(&st, Page::Islands)?.1);
     st.cfg.bar.put(Island::WinUtil, Some(Zone::Right));
     assert_eq!(before, positions(render(&st, Page::Islands)?.1));
+    st.cfg.winutil.modules = vec![5];
+    st.cfg.winutil.devices = vec!["mouse".into()];
+    st.receivers = vec![winutil::Battery { id: "mouse".into(), name: "Mouse".into(), percent: Some(73), charging: true, icon: 'M' }];
+    for (hide, power, count) in [(false, true, 3), (true, true, 2), (true, false, 2)] {
+        st.cfg.winutil.hide_logo = hide;
+        st.cfg.winutil.power_on_right_click = power;
+        gfx.offscreen(256, 48, 1., |p| {
+            let mut ui = Ui::new(p, &st, ctx);
+            views::draw(&mut ui, &What::Island(Island::WinUtil));
+            let out = ui.done();
+            let pins = out.spots.iter().filter(|s| matches!(s.act, Act::WinUtil(_)));
+            assert_eq!(pins.clone().count(), count);
+            assert_eq!(pins.filter(|s| matches!(s.alt, Act::WinUtil(winutil::POWER))).count(), if power { count } else { 0 });
+        })?;
+    }
     winutil::preview_page(5);
     let (tools, _) = render(&st, Page::WinUtil(5))?;
     assert!(tools.body.is_some_and(|(r, h)| h > r.h));

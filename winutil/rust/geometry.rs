@@ -28,6 +28,7 @@ fn crossing(screens: &[Screen], start: POINT, end: POINT) -> Option<POINT> {
         return None;
     }
     let mm = src.top + (f64::from(end.y - p.top) + 0.5) * src.height / f64::from(height(p));
+    let mut edge = None;
     for dst in screens {
         let q = dst.px;
         if !(if right { q.left == p.right } else { q.right == p.left }) || p.bottom <= q.top || q.bottom <= p.top {
@@ -37,13 +38,17 @@ fn crossing(screens: &[Screen], start: POINT, end: POINT) -> Option<POINT> {
             continue;
         }
         if mm < dst.top || mm >= dst.top + dst.height {
+            // Keep the cursor on the taller panel where there is no glass opposite it.
+            if contains(q, end) {
+                edge = Some(POINT { x: end.x.clamp(p.left, p.right - 1), y: end.y });
+            }
             continue;
         }
         let y = q.top + (((mm - dst.top) / dst.height * height(q) as f64).floor() as i32).clamp(0, height(q) - 1);
         let x = if right { end.x.max(q.left) } else { end.x.min(q.right - 1) };
         return Some(POINT { x: x.clamp(q.left, q.right - 1), y });
     }
-    None
+    edge
 }
 #[path = "mouse.rs"]
 pub(crate) mod mouse;
@@ -71,4 +76,12 @@ fn same_physical_height_both_directions() {
             }
         }
     }
+}
+
+#[test]
+fn no_jump_across_a_physical_overhang() {
+    let pair =
+        [Screen { px: RECT { left: 0, right: 1920, top: 0, bottom: 1080 }, top: 0., height: 400. }, Screen { px: RECT { left: 1920, right: 4480, top: 0, bottom: 1440 }, top: 30., height: 340. }];
+    let end = crossing(&pair, POINT { x: 1919, y: 10 }, POINT { x: 1922, y: 12 }).unwrap();
+    assert_eq!((end.x, end.y), (1919, 12));
 }

@@ -194,18 +194,18 @@ pub fn back(h: HWND) -> bool {
     })
 }
 pub fn title() -> String {
-    with(|u, c| {
+    with(|u, _| {
         match u.page {
             Page::List => "Apps",
             Page::Running => "Running apps",
-            Page::Detail => cpu::label(&c.selected.name),
+            Page::Detail => "App profile",
         }
         .to_string()
     })
 }
 fn row(p: &mut Panel, id: i32, title: &str, path: &str) {
     let title = cpu::label(title);
-    let name = title.strip_suffix(".exe").unwrap_or(title);
+    let name = title.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case("exe")).map_or(title, |(stem, _)| stem);
     p.add(rect(18, p.y, 342, p.y + 62), id, Style::Program, name, false);
     p.items.last_mut().unwrap().value = path.into();
     p.gap(68)

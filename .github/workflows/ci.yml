@@ -95,8 +95,8 @@ jobs:
             ui-previews/
 
   # One requested fork release, from the exact x64 binary tested above.
-  publish-091:
-    if: github.event_name == 'push' && github.repository == 'speargg/smooth' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Smooth 0.9.1 with unified settings and WinUtil search'
+  publish-092:
+    if: github.event_name == 'push' && github.repository == 'speargg/smooth' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Smooth 0.9.2 with physical cursor alignment and native Smooth module controls'
     needs: [check, release]
     runs-on: ubuntu-latest
     permissions:
@@ -106,7 +106,7 @@ jobs:
       artifact-metadata: write
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: v0.9.1
+      TAG: v0.9.2
     steps:
       - uses: actions/checkout@v4
         with:
@@ -118,7 +118,7 @@ jobs:
       - name: Verify the version and prepare release assets
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          grep -qx 'version = "0.9.1"' Cargo.toml
+          grep -qx 'version = "0.9.2"' Cargo.toml
           awk -v v="${TAG#v}" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
           cd out
