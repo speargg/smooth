@@ -593,6 +593,10 @@ impl App {
         let link = a.link.clone();
         // To the very end.
         std::mem::forget(os::files::watch(&util::data_dir(), move || link.send(Msg::DataChanged)));
+        if !a.run.trial && !a.run.hands_off {
+            let link = a.link.clone();
+            winutil::start(move |event| link.send(Msg::WinUtil(event)));
+        }
         a.watch_sources();
         a.refresh_apps();
         os::wallpaper::watch(a.link.post(|()| Msg::DesktopChanged));
@@ -1328,7 +1332,7 @@ impl App {
                 self.save_now();
             }
             Ev::Call(Call::Quit) => self.quit(),
-            Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
+            Ev::Call(Call::Show) => self.settings_menu(None),
             Ev::Drop(h, load, at, files, pictures, text) => self.dropped(h, load, at, files, pictures, text),
             Ev::Drag(h, load, at) => self.dragged(h, load, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
@@ -1391,6 +1395,9 @@ impl App {
     }
     /// The rings for batteries hear at once who comes and goes. What is left in them is read now and then, while they are seen.
     fn look_at_devices(&mut self) {
+        let pins = !self.st.cfg.winutil.devices.is_empty() && self.visible && !self.game && self.shows(|i| i == Island::WinUtil);
+        let choosing = matches!(self.panel(), Some(What::Settings(Page::Islands))) && self.st.cfg.bar.zone(Island::WinUtil).is_some();
+        winutil::watch_batteries(pins || choosing);
         let on = self.st.cfg.status.devices && self.visible;
         if on != self.devices.watched {
             (self.devices.watched, self.devices.next) = (on, Instant::now());
@@ -1572,6 +1579,16 @@ impl App {
     pub fn message(&mut self, m: Msg) {
         let st = &mut self.st;
         match m {
+            Msg::WinUtil(event) => match event {
+                winutil::Event::Smooth => self.open(What::Settings(Page::General), None, None),
+                winutil::Event::Notice(title, body) => self.say(&title, &body),
+                winutil::Event::Devices(list) => {
+                    if st.receivers != list {
+                        st.receivers = list;
+                        self.dirty |= topic::VIEW;
+                    }
+                }
+            },
             Msg::Key(k) => self.key(k),
             Msg::Players(players) => {
                 st.players = players;
@@ -3720,6 +3737,7 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        winutil::stop();
         self.end_peek();
         wins::let_banner();
         // From now on nobody is told that this copy is running, so another one can take its place.

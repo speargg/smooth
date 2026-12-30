@@ -260,7 +260,7 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
-        Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
+        Island::WinUtil | Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }
 }
 
@@ -619,6 +619,44 @@ fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std
     f.add(52.0, |ui, r| curve(ui, rect(r.x, 11.0, r.w, r.h - 22.0), lately, 30, 1.6));
 }
 
+fn utilities(f: &mut Flow, st: &State) {
+    let cfg = &st.cfg.winutil;
+    let c = f.c;
+    f.gap(4.);
+    f.add(32., |ui, r| {
+        super::settings::winutil_mark(ui, r.center(18., 18.));
+        ui.spot(r, "WinUtil", 12., Act::WinUtil(0)).tip = Some("WinUtil".into());
+    });
+    for m in cfg.modules.iter().filter_map(|id| winutil::modules().iter().find(|m| m.id == *id)) {
+        f.add(32., |ui, r| {
+            ui.p.icon(m.glyph, r, 17., c.text);
+            let name = tr(&m.name);
+            let spot = ui.spot(r, name, 12., Act::WinUtil(m.id));
+            spot.tip = Some(name.into());
+            spot.alt = Act::Open(What::Settings(Page::Islands));
+        });
+    }
+    for id in &cfg.devices {
+        let Some(d) = st.receivers.iter().find(|d| d.id == *id) else { continue };
+        let Some(level) = d.percent else { continue };
+        f.add(34., |ui, r| {
+            let remaining = f32::from(level) / 100.;
+            let used = 1. - remaining;
+            let col = if used > 0.8 { load_color(&c, used) } else { c.dim };
+            let size = if cfg.rings_only { 23.5 } else { 26. };
+            ui.p.ring(r.cx(), r.cy(), (size - 2.3) / 2., 2.3, remaining, col, load_track(&c, used));
+            if !cfg.rings_only {
+                ui.p.icon(d.icon, r, 13., c.text)
+            }
+            let title = format!("{} · {}", d.name, percent(remaining));
+            let spot = ui.spot(r, &title, 14., Act::WinUtil(1));
+            spot.tip = Some(title);
+            spot.alt = Act::Open(What::Settings(Page::Islands));
+        });
+    }
+    f.gap(4.);
+}
+
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
@@ -626,6 +664,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Pill if f.down => return brief(f, st, st.pill(ctx.monitor)),
         Island::Pill => return pill(f, st, ctx),
         Island::Apps => return apps(f, st, ctx),
+        Island::WinUtil => return utilities(f, st),
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
@@ -1834,6 +1873,27 @@ mod tests {
                 assert!(number < compact || i == Island::Network, "{i:?} {number} {compact}");
             }
         }
+    }
+
+    #[test]
+    fn winutil_counts_only_pinned_connected_receivers() {
+        use super::*;
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let ctx = Ctx { apps: 4, monitor: 0, w: 1920.0, h: 1080.0 };
+        let mut st = State::new(Default::default(), plain());
+        let island = |st: &State| size(st, &sh, ctx, Island::WinUtil);
+        let base = island(&st).0;
+        st.cfg.winutil.modules = winutil::modules().iter().map(|m| m.id).collect();
+        let width = base + 32.0 * st.cfg.winutil.modules.len() as f32;
+        st.receivers.push(winutil::Battery { id: "mouse".into(), name: "Mouse".into(), percent: Some(0), icon: 'M' });
+        assert_eq!(island(&st), (width, H));
+        st.cfg.winutil.devices.push("mouse".into());
+        assert_eq!(island(&st), (width + 34.0, H));
+        st.cfg.winutil.rings_only = true;
+        st.cfg.bar.edge = Edge::Left;
+        assert_eq!(island(&st), (H, width + 34.0));
+        st.receivers[0].percent = None;
+        assert_eq!(island(&st), (H, width));
     }
 
     #[test]

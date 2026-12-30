@@ -195,8 +195,9 @@ method writes (あ or A) has to be asked of the other window; that waits 100 ms 
 Windows keeps the battery of a headset, and of anything with the battery service of Bluetooth, as a property of a device that its driver has made.
 Reading it asks nothing of the device itself. `core/bluetooth.rs` finds out which device that belongs to: both carry the same container number, and only
 without one the names decide. It is read when the quick settings open. While there are rings on the bar, Windows also tells when a device comes or
-goes, and the levels are read then and every ten minutes. Without the rings nothing listens. What makers send in their own way, mostly
-to a receiver in a USB port, is not known to Windows and not shown.
+goes, and the levels are read then and every ten minutes. Without the rings nothing listens. The optional WinUtil island has a separate source for supported 2.4 GHz receivers. Its worker sleeps until the island, the device picker, the WinUtil panel or an alert needs readings. It coalesces hotplug events. Only changed readings go to Smooth through the shell message queue. The bar uses the same drawing primitives as the plan limits and always shows charge remaining.
+
+WinUtil is linked as a library sharing this workspace’s Compose, Motion and Shapes. Its native panel has its own STA thread in the same process. The two logos exchange navigation events. Smooth owns the process lifetime, startup, updates and the taskbar. No Explorer extension or second tray icon is installed.
 
 ## Sticks and disks
 

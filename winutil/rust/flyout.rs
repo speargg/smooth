@@ -1,0 +1,534 @@
+//! Embedded WinUtil panel. Keep window resources and input state on the UI thread.
+use super::*;
+use crate::{
+    audio::{mixer::*, Binding},
+    devices::battery::{self, Device},
+    geometry::mouse::ui::*,
+    panel::{self, fill, inside, text, Panel, Style},
+    render::{modules::*, *},
+    settings::Settings,
+    shortcut::Chord,
+};
+use std::{
+    cell::{Cell, RefCell},
+    ffi::c_void,
+    path::PathBuf,
+    sync::Mutex,
+};
+use windows_sys::Win32::{
+    System::WindowsProgramming::*,
+    UI::{HiDpi::*, Input::KeyboardAndMouse::*, Shell::*},
+};
+#[path = "actions.rs"]
+mod actions;
+#[path = "appearance.rs"]
+mod appearance;
+#[path = "clipboard.rs"]
+mod clipboard;
+#[path = "video.rs"]
+pub(crate) mod video;
+const LOOK: i32 = 27;
+#[path = "pages.rs"]
+mod pages;
+const HOME: i32 = 0;
+const DEVICES: i32 = 1;
+const DISPLAY: i32 = 2;
+const AUDIO: i32 = 3;
+const LIGHT: i32 = 4;
+const APPS: i32 = 5;
+const SHOT: i32 = 6;
+const MOUSE: i32 = 12;
+const MIXER: i32 = 13;
+const VIDEO: i32 = 15;
+const CLIP: i32 = 14;
+const MODULES: i32 = 22;
+const RESET: i32 = 24;
+const AUDIO_LIST: i32 = 25;
+const MEDIA_LIST: i32 = 26;
+const BRIGHT_READY: u32 = WM_APP + 215;
+const POWER_READY: u32 = WM_APP + 216;
+const MEDIA_READY: u32 = WM_APP + 217;
+const OVER: i32 = 10000;
+const BACK: i32 = OVER + 1;
+const POWER: i32 = OVER + 2;
+const CLOSE: i32 = OVER + 3;
+const MIX: i32 = 20000;
+const MOUSE_CONTROL: i32 = 30000;
+const NIL: POINT = POINT { x: -999, y: -999 };
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+fn read(p: *const u16) -> String {
+    unsafe { windows::core::PCWSTR(p).to_string().unwrap_or_default() }
+}
+pub fn file() -> PathBuf {
+    startup::directory().join("settings.ini")
+}
+#[derive(Default, Clone)]
+struct Volume {
+    name: String,
+    up: Binding,
+    down: Binding,
+    step: i32,
+}
+#[derive(Default)]
+struct Extra {
+    monitors: Vec<String>,
+    strings: [String; 5],
+    profiles: Vec<Volume>,
+}
+#[derive(Default)]
+struct Bright {
+    device: String,
+    label: String,
+    value: i32,
+    primary: bool,
+}
+#[derive(Default)]
+struct Shell {
+    h: HWND,
+    hid: *mut c_void,
+    hook: HHOOK,
+    prefs: Settings,
+    look: settings::Look,
+    font_edit: Option<String>,
+    clipboard: clipboard::Page,
+    ini: Vec<u16>,
+    extra: Extra,
+    modules: [Module; MODULE_COUNT],
+    power: bool,
+    page: i32,
+    body: Panel,
+    fixed: Panel,
+    clip: RECT,
+    scroll: i32,
+    max_scroll: i32,
+    focus: i32,
+    hover: POINT,
+    drag: i32,
+    move_mod: Option<Drag>,
+    height: i32,
+    scale: u32,
+    mix: Vec<Row>,
+    mod_hits: Vec<Hit>,
+    menu: i32,
+    devices: Vec<Device>,
+    levels: RefCell<HashMap<String, i32>>,
+    pins: Vec<String>,
+    device_menu: Option<usize>,
+    icons: Vec<usize>,
+    brightness: Vec<Bright>,
+    main_display: String,
+    fetching: bool,
+    generation: u32,
+    power_busy: bool,
+    volume: Volume,
+    edit: i32,
+    input: String,
+    audio_status: String,
+    apps: Vec<(String, String)>,
+    media_request: u32,
+    media_loading: bool,
+    preview: bool,
+    closing: bool,
+    keyboard: bool,
+    opened: u64,
+    dirty: bool,
+}
+thread_local! {
+ static UI:RefCell<Shell>=RefCell::new(Shell::default());
+ static LOAD:RefCell<Extra>=RefCell::new(Extra::default());
+ static OWNER:Cell<HWND>=const{Cell::new(null_mut())};
+ static RESTART:Cell<bool>=const{Cell::new(false)};
+}
+fn with<R>(f: impl FnOnce(&mut Shell) -> R) -> Option<R> {
+    UI.with(|v| v.try_borrow_mut().ok().map(|mut s| f(&mut s)))
+}
+pub fn notice(h: HWND, title: &str, text: &str, flags: u32) {
+    let _ = (h, flags);
+    app::send(Event::Notice(title.into(), text.into()))
+}
+pub unsafe fn open_clipboard() {
+    if !OWNER.get().is_null() {
+        PostMessageW(OWNER.get(), history::OPEN, 0, 0);
+    }
+}
+pub fn flush() {
+    with(|s| unsafe { s.save() });
+}
+pub fn restart() -> bool {
+    RESTART.get()
+}
+pub fn start() {
+    with(|s| unsafe {
+        devices::demand(2, s.prefs.notify_battery_low || s.prefs.notify_battery_full);
+        battery::wu_devices_start(s.h, s.ini.as_ptr())
+    });
+}
+extern "C" fn receive(id: u32, v: *const u16, um: u32, uk: u32, dm: u32, dk: u32, step: i32) {
+    LOAD.with_borrow_mut(|extra| match id {
+        0 => extra.profiles.push(Volume { name: read(v), up: Binding { mods: um, key: uk }, down: Binding { mods: dm, key: dk }, step }),
+        1 => extra.monitors.push(read(v)),
+        2..=6 => extra.strings[id as usize - 2] = read(v),
+        _ => {}
+    })
+}
+fn icon_key(id: &str) -> Vec<u16> {
+    wide(&id.encode_utf16().fold(14695981039346656037u64, |h, v| (h ^ v as u64).wrapping_mul(1099511628211)).to_string())
+}
+impl Shell {
+    fn get(&self, key: &str) -> String {
+        let mut buf = vec![0; 8192];
+        unsafe {
+            GetPrivateProfileStringW(w!("WinUtil"), wide(key).as_ptr(), w!(""), buf.as_mut_ptr(), 8192, self.ini.as_ptr());
+        }
+        display::string(&buf)
+    }
+    fn put(&self, key: &str, value: &str) {
+        unsafe {
+            WritePrivateProfileStringW(w!("WinUtil"), wide(key).as_ptr(), wide(value).as_ptr(), self.ini.as_ptr());
+        }
+    }
+    fn changed(&mut self) {
+        devices::demand(2, self.prefs.notify_battery_low || self.prefs.notify_battery_full);
+        if !self.preview {
+            self.dirty = true;
+            unsafe {
+                SetTimer(self.h, 6, 350, None);
+            }
+        }
+    }
+    unsafe fn save(&mut self) {
+        if self.ini.is_empty() || self.preview {
+            return;
+        }
+        KillTimer(self.h, 6);
+        self.dirty = false;
+        let file = self.ini.as_ptr();
+        wu_modules(&mut self.modules, file, &mut self.power, true);
+        self.look.save(file);
+        self.put("MainBrightnessMonitor", &self.main_display);
+        self.put("PinnedBatteryDevices", &self.pins.join("|"));
+        let strings = self.extra.strings.each_ref().map(|s| wide(s));
+        let monitors: Vec<_> = self.extra.monitors.iter().map(|s| wide(s)).collect();
+        let ptrs: Vec<_> = monitors.iter().map(|v| v.as_ptr()).collect();
+        let names: Vec<_> = self.extra.profiles.iter().map(|p| wide(&p.name)).collect();
+        let profiles: Vec<_> = self
+            .extra
+            .profiles
+            .iter()
+            .zip(&names)
+            .map(|(p, name)| settings::Volume { name: name.as_ptr(), up_mod: p.up.mods, up: p.up.key, down_mod: p.down.mods, down: p.down.key, step: p.step })
+            .collect();
+        settings::wu_save(file, &self.prefs, &strings.each_ref().map(|s| s.as_ptr()), ptrs.as_ptr(), ptrs.len(), profiles.as_ptr(), profiles.len())
+    }
+    unsafe fn load(&mut self) {
+        self.ini = wide(&file().to_string_lossy());
+        settings::wu_load(self.ini.as_ptr(), &mut self.prefs, receive);
+        self.look = settings::Look::load(self.ini.as_ptr());
+        self.extra = LOAD.take();
+        self.volume.step = self.prefs.volume_step;
+        self.main_display = self.get("MainBrightnessMonitor");
+        self.pins = self.get("PinnedBatteryDevices").split('|').filter(|v| !v.is_empty()).map(String::from).collect();
+        wu_modules(&mut self.modules, self.ini.as_ptr(), &mut self.power, false);
+    }
+    fn chords(&self) -> (Chord, Chord) {
+        let p = &self.prefs;
+        (Chord { mods: p.menu_hotkey_modifiers, keys: p.menu }, Chord { mods: p.sleep_hotkey_modifiers, keys: p.sleep })
+    }
+    unsafe fn bind(&self) -> bool {
+        let (menu, sleep) = self.chords();
+        shortcut::wu_bind(self.h, &if self.prefs.menu_hotkey_enabled { menu } else { Chord::default() }, &sleep)
+    }
+    unsafe fn register(&self) -> bool {
+        let keys: Vec<_> = self.extra.profiles.iter().flat_map(|p| [p.up, p.down]).collect();
+        audio::wu_audio_register(self.h, keys.as_ptr(), keys.len(), self.prefs.media_keys_enabled && !self.extra.strings[4].is_empty())
+    }
+    fn devices(&mut self) {
+        self.devices = battery::list();
+        self.device_menu = None;
+        self.icons = self.devices.iter().map(|d| unsafe { GetPrivateProfileIntW(w!("DeviceIcons"), icon_key(&d.id).as_ptr(), 0, self.ini.as_ptr()).clamp(0, 5) as usize }).collect();
+        self.publish_devices();
+    }
+}
+
+static BRIGHT: Mutex<Option<Vec<Bright>>> = Mutex::new(None);
+static POWER_RESULT: Mutex<Option<Result<nvidia::Route, String>>> = Mutex::new(None);
+type Apps = Vec<(String, String)>;
+static MEDIA: Mutex<Option<(u32, Apps)>> = Mutex::new(None);
+extern "C" fn refresh_brightness(h: usize, g: u32, ok: bool) {
+    extern "C" fn push(ctx: usize, device: *const u16, label: *const u16, value: i32, primary: bool) {
+        unsafe { (*(ctx as *mut Vec<Bright>)).push(Bright { device: read(device), label: read(label), value, primary }) }
+    }
+    let mut list = vec![];
+    if ok {
+        display::wu_snapshot((&mut list as *mut Vec<Bright>) as usize, push)
+    }
+    *BRIGHT.lock().unwrap() = Some(list);
+    unsafe {
+        PostMessageW(h as _, BRIGHT_READY, g as usize, 0);
+    }
+}
+struct PowerRequest {
+    h: usize,
+    off: bool,
+    route: nvidia::Route,
+}
+extern "C" fn toggle_power(ctx: usize, ok: bool) {
+    let req = unsafe { Box::from_raw(ctx as *mut PowerRequest) };
+    let result = if ok { nvidia::power(req.off, &req.route) } else { Err("Monitor operation cancelled".into()) };
+    *POWER_RESULT.lock().unwrap() = Some(result);
+    unsafe {
+        PostMessageW(req.h as _, POWER_READY, 0, 0);
+    }
+}
+impl Shell {
+    fn fetch(&mut self) {
+        if self.fetching || self.preview {
+            return;
+        }
+        self.generation = self.generation.wrapping_add(1);
+        self.fetching = true;
+        display::wu_ddc_refresh(self.h as _, self.generation, refresh_brightness)
+    }
+    fn primary(&self, tray: bool) -> Option<usize> {
+        let target = if tray && !self.extra.strings[1].is_empty() { &self.extra.strings[1] } else { &self.main_display };
+        let chosen = self.brightness.iter().position(|v| v.value >= 0 && v.device.eq_ignore_ascii_case(target));
+        if tray && !self.extra.strings[1].is_empty() {
+            return chosen;
+        }
+        chosen.or_else(|| self.brightness.iter().position(|v| v.primary && v.value >= 0)).or_else(|| self.brightness.iter().position(|v| v.value >= 0))
+    }
+    fn set_level(&mut self, i: usize, value: i32) {
+        if self.preview {
+            return;
+        }
+        if let Some(b) = self.brightness.get_mut(i).filter(|b| b.value >= 0) {
+            let value = value.clamp(0, 100);
+            if b.value != value {
+                let d = wide(&b.device);
+                if unsafe { display::wu_ddc_change(self.h, 0, d.as_ptr(), d.len() - 1, u32::MAX, value) } {
+                    b.value = value
+                }
+            }
+        }
+    }
+    fn sleep(&mut self) {
+        if self.power_busy || self.preview {
+            return;
+        }
+        let route = nvidia::Route { mask: self.prefs.m27_qxoutput_mask, name: self.extra.strings[2].clone(), edid: self.extra.strings[3].clone() };
+        let p = Box::into_raw(Box::new(PowerRequest { h: self.h as _, off: self.prefs.m27_qxpower_off, route }));
+        self.power_busy = display::wu_ddc_power(p as _, toggle_power);
+        if !self.power_busy {
+            unsafe { drop(Box::from_raw(p)) }
+        }
+    }
+    fn media(&mut self, key: u16) {
+        use windows::Win32::System::WinRT::*;
+        let target = self.extra.strings[4].to_lowercase();
+        if key != 0 && (!self.prefs.media_keys_enabled || target.is_empty()) {
+            return;
+        }
+        if key == 0 {
+            self.media_request = self.media_request.wrapping_add(1);
+            self.media_loading = true
+        }
+        let generation = self.media_request;
+        let h = self.h as usize;
+        if std::thread::Builder::new()
+            .spawn(move || unsafe {
+                let mut items = std::collections::BTreeMap::new();
+                if RoInitialize(RO_INIT_MULTITHREADED).is_ok() {
+                    let _ = audio::media(key, &target, &mut items);
+                    RoUninitialize();
+                }
+                if key == 0 {
+                    let mut apps: Apps = items
+                        .into_values()
+                        .map(|name| {
+                            let label = audio::label(&name).to_string();
+                            (name, label)
+                        })
+                        .collect();
+                    apps.sort_by_cached_key(|v| v.1.to_lowercase());
+                    let mut result = MEDIA.lock().unwrap();
+                    if result.as_ref().is_none_or(|(g, _)| *g <= generation) {
+                        *result = Some((generation, apps));
+                        PostMessageW(h as _, MEDIA_READY, 0, 0);
+                    }
+                }
+            })
+            .is_err()
+        {
+            self.media_loading = false
+        }
+    }
+    unsafe fn leave(&mut self) {
+        self.finish_font();
+        self.clipboard = Default::default();
+        wu_mix_close(self.h);
+        if shortcut::wu_capturing() {
+            self.finish_chord(false)
+        }
+        audio::wu_audio_capture(null_mut());
+        match self.page {
+            APPS => cpu_ui::close(self.h),
+            VIDEO => video::leave(self.h),
+            SHOT => shot_ui::close(self.h),
+            MOUSE => {
+                wu_mouse(self.h, null(), 5, 0);
+            }
+            DISPLAY => monitor::command(self.h, 1, 0, 0),
+            _ => {}
+        }
+        self.apps = vec![];
+        self.mix = vec![];
+        self.menu = 0;
+        self.edit = 0;
+        self.input.clear();
+        self.move_mod = None;
+        self.drag = 0;
+        self.device_menu = None;
+        if GetCapture() == self.h {
+            ReleaseCapture();
+        }
+    }
+    unsafe fn navigate(&mut self, page: i32) {
+        self.leave();
+
+        self.page = page;
+        self.scroll = 0;
+        self.focus = 0;
+        self.hover = NIL;
+        if matches!(page, HOME | DISPLAY) {
+            self.fetch()
+        }
+        if page == MIXER && self.modules.iter().any(|v| v.id == MIXER && v.mode != 0) {
+            wu_mix_open(self.h, self.ini.as_ptr(), true)
+        }
+        match page {
+            VIDEO => video::open(self.h),
+            CLIP => self.clipboard.reload(),
+            APPS => cpu_ui::open(self.h),
+            SHOT => shot_ui::open(self.h),
+            MOUSE if wu_mouse(self.h, null(), 4, 0) => {
+                wu_mouse(self.h, self.ini.as_ptr(), 1, 0);
+            }
+            DISPLAY => monitor::command(self.h, 0, 0, 0),
+            AUDIO_LIST => {
+                unsafe extern "C" fn push(ctx: *mut c_void, name: *const u16, label: *const u16) {
+                    (*(ctx as *mut Apps)).push((read(name), read(label)))
+                }
+                audio::wu_audio_apps((&mut self.apps as *mut Apps).cast(), push);
+            }
+            MEDIA_LIST => self.media(0),
+            _ => {}
+        }
+        self.rebuild()
+    }
+    unsafe fn back(&mut self) {
+        if self.page == CLIP && self.clipboard.close_detail() {
+            self.scroll = self.clipboard.previous;
+            self.rebuild();
+            return;
+        }
+        if self.device_menu.take().is_some() || self.menu != 0 {
+            self.menu = 0;
+            self.rebuild();
+            return;
+        }
+        let page = match self.page {
+            APPS if cpu_ui::back(self.h) => APPS,
+            SHOT if shot_ui::back(self.h) => SHOT,
+            RESET => HOME,
+            AUDIO_LIST | MEDIA_LIST => AUDIO,
+            HOME => {
+                self.hide();
+                return;
+            }
+            _ => HOME,
+        };
+        if page == self.page {
+            self.scroll = 0;
+            self.focus = 0;
+            self.rebuild()
+        } else {
+            self.navigate(page)
+        }
+    }
+}
+
+#[path = "previews.rs"]
+mod previews;
+#[path = "window.rs"]
+pub mod window;
+pub use previews::preview;
+
+const SMOOTH: i32 = OVER + 70;
+const WINUTIL: i32 = OVER + 71;
+impl Shell {
+    fn publish_devices(&self) {
+        let alert = thresholds(&mut self.levels.borrow_mut(), &self.devices, self.prefs.notify_battery_full, self.prefs.notify_battery_low);
+        if !alert.is_empty() {
+            app::send(Event::Notice("WinUtil".into(), alert))
+        }
+        let list = self
+            .devices
+            .iter()
+            .zip(&self.icons)
+            .filter(|(d, _)| d.transport == "2.4 GHz")
+            .map(|(d, i)| Battery {
+                id: d.id.clone(),
+                name: d.name.clone(),
+                icon: pages::device_icon(d, *i).chars().next().unwrap_or('•'),
+                percent: d.connected.then(|| primary(d)).flatten().map(|r| r.percent as u8),
+            })
+            .collect();
+        app::send(Event::Devices(list))
+    }
+}
+use battery::Reading;
+use std::{collections::HashMap, fmt::Write};
+fn primary(device: &Device) -> Option<Reading> {
+    device.levels.iter().copied().filter(|v| (0..=100).contains(&v.percent)).min_by_key(|r| {
+        (
+            match r.part {
+                0 => 0,
+                3 => 2,
+                _ => 1,
+            },
+            r.percent,
+        )
+    })
+}
+fn thresholds(previous: &mut HashMap<String, i32>, list: &[Device], full: bool, low: bool) -> String {
+    let mut events = String::new();
+    let mut next = HashMap::with_capacity(list.len());
+    for d in list.iter().filter(|d| d.connected) {
+        let Some(level) = primary(d) else { continue };
+        next.insert(d.id.clone(), level.percent);
+        let Some(&old) = previous.get(&d.id) else {
+            continue;
+        };
+        let charged = full && level.percent == 100 && old < 100;
+        let drained = low && !(level.known && level.charging) && level.percent <= 15 && old > 15;
+        if charged || drained {
+            if !events.is_empty() {
+                events.push('\n')
+            }
+            events.push_str(&d.name);
+            if charged {
+                events.push_str(" is fully charged")
+            } else {
+                let _ = write!(events, " · {}% remaining", level.percent);
+            }
+        }
+    }
+    *previous = next;
+    events
+}
+pub fn reset_panel() {
+    RESTART.set(false);
+    UI.set(Shell::default());
+}

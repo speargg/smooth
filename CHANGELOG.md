@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.0
+
+### WinUtil in Smooth
+
+- Use the two logos at the top of Settings to switch between Smooth and WinUtil. Choose which opens first in General.
+- In Islands, put WinUtil on the left, in the middle or on the right. Pin individual tools there, including Screenshot, Clipboard and Video Shrink.
+- Pin a supported 2.4 GHz receiver battery and choose a plain ring or a ring with the device symbol. Change the symbol in WinUtil under Devices.
+- Smooth handles startup, updates and taskbar brightness. There is no extra WinUtil tray icon. If you have the old standalone app, turn off its startup shortcut and close it first.
+- For lighting, open WinUtil, Lighting, then Set up or refresh LED access. Approve Windows once to let the LED task apply your settings when Smooth starts. Remove access from the same page.
+
 ## 0.8.1
 
 ### Fixed

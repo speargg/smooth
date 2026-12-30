@@ -212,6 +212,7 @@ impl SearchCfg {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Island {
+    WinUtil,
     Status,
     Pill,
     Apps,
@@ -245,6 +246,7 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::Desktops,
+        Island::WinUtil,
         Island::ShowDesktop,
     ];
     /// Those that measure the computer.
@@ -318,6 +320,7 @@ fn known<'a, D: Deserializer<'a>, T: DeserializeOwned>(d: D) -> Result<Vec<T>, D
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub winutil: WinUtil,
     pub general: General,
     pub look: Look,
     pub bar: Bar,
@@ -333,6 +336,42 @@ pub struct Config {
     pub feeds: Feeds,
     pub ai: Ai,
     pub tools: Tools,
+}
+
+/// Pins use stable module numbers and receiver IDs, independent of discovery order.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WinUtil {
+    pub default_menu: bool,
+    pub modules: Vec<i32>,
+    pub devices: Vec<String>,
+    pub rings_only: bool,
+}
+impl WinUtil {
+    pub fn toggle<T: PartialEq>(pins: &mut Vec<T>, key: T) {
+        if pins.contains(&key) {
+            pins.retain(|v| v != &key)
+        } else {
+            pins.push(key)
+        }
+    }
+}
+
+#[test]
+fn winutil_pins_roundtrip() {
+    let mut cfg = Config::parse("");
+    assert_eq!(cfg.bar.zone(Island::WinUtil), None);
+    assert!(!cfg.winutil.default_menu);
+    cfg.bar.put(Island::WinUtil, Some(Zone::Left));
+    for page in [1, 15, 1] {
+        WinUtil::toggle(&mut cfg.winutil.modules, page);
+    }
+    assert_eq!(cfg.winutil.modules, [15]);
+    WinUtil::toggle(&mut cfg.winutil.devices, "hid:receiver".into());
+    cfg.winutil.default_menu = true;
+    let saved = Config::parse(&toml::to_string(&cfg).unwrap());
+    assert_eq!(cfg.winutil, saved.winutil);
+    assert_eq!(saved.bar.zone(Island::WinUtil), Some(Zone::Left));
 }
 
 /// Something of Windows another program can stand in for.
@@ -1380,6 +1419,7 @@ impl Config {
             toml::Value::Table(good).try_into().unwrap_or_default()
         }
         let mut c = Config {
+            winutil: section(&t, "winutil"),
             general: section(&t, "general"),
             look: section(&t, "look"),
             bar: section(&t, "bar"),

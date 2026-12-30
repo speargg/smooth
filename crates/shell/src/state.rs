@@ -238,6 +238,8 @@ impl Act {
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
+    SettingsMenu,
+    WinUtil(i32),
     None,
     Open(What),
     Toggle(What),
@@ -664,6 +666,7 @@ pub struct State {
     pub sound: os::audio::Sound,
     pub mixer: bool,
     pub net: os::net::Net,
+    pub receivers: Vec<winutil::Battery>,
     pub battery: Option<os::power::Battery>,
     /// Not 0 while Windows saves energy, see `Ev::Saver`.
     pub saver: u8,
@@ -886,6 +889,7 @@ impl State {
             sound: Default::default(),
             mixer: false,
             net: Default::default(),
+            receivers: vec![],
             battery: None,
             saver: 0,
             can_hibernate: false,

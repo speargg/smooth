@@ -99,6 +99,14 @@ impl App {
             self.at_desks(|| desks::go(to - now));
         }
     }
+    pub fn settings_menu(&mut self, monitor: Option<isize>) {
+        if self.st.cfg.winutil.default_menu && !self.run.trial && !self.run.hands_off {
+            self.close(false);
+            winutil::open(0);
+        } else {
+            self.open(What::Settings(Page::General), monitor, None)
+        }
+    }
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.
         let chosen = at.slot == Slot::Menu;
@@ -127,6 +135,15 @@ impl App {
             }
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
+            Act::SettingsMenu => self.settings_menu(Some(at.monitor)),
+            Act::WinUtil(page) => {
+                if self.run.trial || self.run.hands_off {
+                    self.say("WinUtil", tr("That did not work"));
+                } else {
+                    self.close(false);
+                    winutil::open(page);
+                }
+            }
             Act::Open(w) => {
                 let from = matches!(w, What::Windows(_)).then_some(at.from);
                 self.open(w, Some(at.monitor), from)

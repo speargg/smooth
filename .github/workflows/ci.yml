@@ -39,6 +39,11 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - run: cargo build --release --locked -p smooth-shell
       - run: target\release\smooth.exe --version
+      - name: Check the release version
+        shell: bash
+        run: |
+          v=$(awk '/^version = /{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)
+          test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth $v"
       - name: It starts on a fresh Windows, without the Visual C++ runtime
         shell: bash
         run: "! grep -aqi vcruntime140 target/release/smooth.exe"
@@ -46,3 +51,54 @@ jobs:
         with:
           name: smooth-x64
           path: target/release/smooth.exe
+      - name: Check both settings panels
+        shell: bash
+        run: |
+          target/release/smooth.exe --render settings-general general.png
+          target/release/smooth.exe --render settings-general general-light.png light pl
+          target/release/smooth.exe --render settings-islands islands.png de
+          MSYS2_ARG_CONV_EXCL="*" target/release/smooth.exe /ui-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: settings-previews
+          path: |
+            *.png
+            ui-previews/
+
+  # One requested fork release, from the exact x64 binary tested above.
+  publish-090:
+    if: github.event_name == 'push' && github.repository == 'speargg/smooth' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Smooth 0.9.0 with integrated WinUtil'
+    needs: [check, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.9.0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: smooth-x64
+          path: out
+      - name: Verify the version and prepare release assets
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          grep -qx 'version = "0.9.0"' Cargo.toml
+          awk -v v="${TAG#v}" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          cd out
+          sha256sum --binary smooth.exe > SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+      - uses: actions/attest@v4
+        with:
+          subject-path: out/smooth.exe
+      - name: Tag the tested commit and publish to the fork
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+          gh release create "$TAG" out/smooth.exe out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Smooth ${TAG#v}" --notes-file notes.md

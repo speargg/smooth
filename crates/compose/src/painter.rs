@@ -694,6 +694,28 @@ impl<'a> Painter<'a> {
         }
     }
     /// Black pixels of a rounded, blurred box: the shadow texture.
+    /// Upload the opaque WinUtil screenshot directly, without copying a desktop-sized buffer.
+    pub fn dib(&self, w: u32, h: u32, pixels: &[u32]) -> windows::core::Result<()> {
+        let pitch = w.checked_mul(4).ok_or(windows::Win32::Foundation::E_INVALIDARG)?;
+        if w == 0 || h == 0 || (w as usize).checked_mul(h as usize) != Some(pixels.len()) {
+            return Err(windows::Win32::Foundation::E_INVALIDARG.into());
+        }
+        unsafe {
+            let bitmap = self.dc.CreateBitmap(
+                D2D_SIZE_U { width: w, height: h },
+                Some(pixels.as_ptr().cast()),
+                pitch,
+                &D2D1_BITMAP_PROPERTIES1 {
+                    pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: windows::Win32::Graphics::Direct2D::Common::D2D1_ALPHA_MODE_IGNORE },
+                    dpiX: 96.0,
+                    dpiY: 96.0,
+                    ..Default::default()
+                },
+            )?;
+            self.dc.DrawBitmap(&bitmap, None, 1.0, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None);
+        }
+        Ok(())
+    }
     pub(crate) fn raw(&self, w: u32, h: u32, bgra: &[u8]) {
         let b = Bitmap { w, h, bgra: bgra.to_vec(), gpu: RefCell::new(None) };
         if let Some(img) = self.upload(&b) {

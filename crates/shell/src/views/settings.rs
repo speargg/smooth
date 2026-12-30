@@ -45,10 +45,22 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut a = ui.p.area();
     let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
     let mut top = nav.cut_top(46.0);
-    top.cut_left(8.0);
-    mark(ui, top.cut_left(22.0).center(20.0, 20.0));
-    top.cut_left(10.0);
-    ui.text(smooth_core::APP, top, 15.0, 600, c.text);
+    for (name, selected, action) in [(smooth_core::APP, true, Act::Open(What::Settings(Page::General))), ("WinUtil", false, Act::WinUtil(0))] {
+        let r = top.cut_left(96.).inset(2., 3.);
+        if selected {
+            ui.p.fill(r, 12., c.well);
+        }
+        ui.spot(r, name, 12., action).role = Role::Radio(selected);
+        let mut q = r.inset(7., 0.);
+        let logo = q.cut_left(20.).center(18., 18.);
+        if selected {
+            mark(ui, logo)
+        } else {
+            winutil_mark(ui, logo)
+        }
+        q.cut_left(5.);
+        ui.text(name, q, 13., 600, if selected { c.accent } else { c.text });
+    }
     nav.cut_top(4.0);
     ui.field(nav.cut_top(34.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 13.0);
     nav.cut_top(8.0);
@@ -313,6 +325,7 @@ pub fn details() -> [(Detail, &'static str); 5] {
 
 pub fn island_name(i: Island) -> &'static str {
     match i {
+        Island::WinUtil => "WinUtil",
         Island::Status => tr("Clock and status"),
         Island::Tray => tr("Tray icons"),
         Island::Desktops => tr("Virtual desktops"),
@@ -335,6 +348,7 @@ pub fn island_name(i: Island) -> &'static str {
 fn keys_of(p: Page) -> &'static [&'static str] {
     match p {
         Page::General => &[
+            "winutil.default_menu",
             "general.language",
             "general.size",
             "general.clock",
@@ -399,6 +413,9 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "status.calendar",
             "status.hidden",
             "status.battery_percent",
+            "winutil.modules",
+            "winutil.devices",
+            "winutil.rings_only",
             "status.devices",
             "status.keyboard",
             "status.keyboard_pill",
@@ -530,6 +547,7 @@ fn general(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Basics"));
+    l.pick(tr("Open settings"), tr("Menu"), picks!(cfg.winutil.default_menu, winutil.default_menu; "Smooth"=>false,"WinUtil"=>true));
     let all = smooth_core::i18n::locales();
     let label = smooth_core::i18n::find(&cfg.general.language).map_or(tr("Auto"), |l| l.name());
     let widest = all.iter().map(|l| l.name()).chain([tr("Auto")]).map(|n| l.ui.p.measure(n, 13.0, 600)).fold(0.0, f32::max);
@@ -764,6 +782,26 @@ fn islands(l: &mut List) {
                 let sub = l.room(i);
                 l.pick(island_name(i), sub, &places)
             }
+        }
+        if i == Island::WinUtil && now.is_some() {
+            l.section(tr("Pin icons"));
+            for m in winutil::modules() {
+                let id = m.id;
+                l.switch(tr(&m.name), "", cfg.winutil.modules.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.modules, id))));
+            }
+            l.section(tr("Batteries of devices"));
+            l.pick("2.4 GHz", "", picks!(cfg.winutil.rings_only,winutil.rings_only; tr("Only rings")=>true,tr("Symbols too")=>false));
+            l.button(tr("Devices"), "WinUtil", tr("Open"), Act::WinUtil(1));
+            for d in &st.receivers {
+                let id = d.id.clone();
+                let detail = d.percent.map_or_else(|| tr("Not connected").to_string(), |v| percent(u32::from(v)));
+                l.switch(&d.name, &detail, cfg.winutil.devices.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
+            }
+            for key in cfg.winutil.devices.iter().filter(|id| !st.receivers.iter().any(|d| d.id == **id)) {
+                let id = key.clone();
+                l.switch(key, tr("Not connected"), true, Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
+            }
+            l.section(tr("On the bar"));
         }
         if i == Island::Disk && now.is_some() {
             l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
@@ -1442,6 +1480,12 @@ fn short_url(u: &str) -> String {
         Some((_, rest)) => format!("{}/…", rest.split('/').next().unwrap_or(rest)),
         None => u.rsplit('\\').next().unwrap_or(u).into(),
     }
+}
+
+/// Monitor outline from the WinUtil application icon.
+pub(super) fn winutil_mark(ui: &Ui, r: Rect) {
+    ui.p.stroke(rect(r.x, r.y + 1., 18., 13.), 3., 1.8, ui.c.accent);
+    ui.p.fill(rect(r.x + 4., r.y + 15., 10., 2.), 1., ui.c.accent);
 }
 
 #[cfg(test)]
