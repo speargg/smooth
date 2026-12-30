@@ -30,6 +30,22 @@ jobs:
           key: check-${{ hashFiles('Cargo.lock') }}
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
+      - name: Prepare FFmpeg and ffprobe for Video Shrink fixtures
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:RUNNER_TEMP 'video-fixtures'
+          $archive = "$bin.zip"
+          $file = (Get-Content -Raw winutil/third_party/video-shrink/build/ffmpeg.json | ConvertFrom-Json).'win32-x64'.files[0]
+          curl.exe -fsSL --retry 2 -o $archive $file.url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download FFmpeg' }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $file.sha256) { throw 'FFmpeg checksum mismatch' }
+          Expand-Archive $archive -DestinationPath $bin
+          $tools = Join-Path $bin $file.folder
+          foreach ($program in 'ffmpeg.exe','ffprobe.exe') {
+            & (Join-Path $tools $program) -version
+            if ($LASTEXITCODE -ne 0) { throw "$program failed" }
+          }
+          $tools >> $env:GITHUB_PATH
       - run: cargo test --workspace --locked
 
   release:
@@ -67,7 +83,7 @@ jobs:
 
   # One requested fork release, from the exact x64 binary tested above.
   publish-090:
-    if: github.event_name == 'push' && github.repository == 'speargg/smooth' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Smooth 0.9.0 with integrated WinUtil'
+    if: github.event_name == 'push' && github.repository == 'speargg/smooth' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Smooth 0.9.0 with verified Video Shrink tools and corrected panel controls'
     needs: [check, release]
     runs-on: ubuntu-latest
     permissions:

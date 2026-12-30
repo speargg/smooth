@@ -30,6 +30,22 @@ jobs:
           awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
       - run: rustup update stable --no-self-update && rustup default stable
+      - name: Prepare FFmpeg and ffprobe for Video Shrink fixtures
+        shell: pwsh
+        run: |
+          $bin = Join-Path $env:RUNNER_TEMP 'video-fixtures'
+          $archive = "$bin.zip"
+          $file = (Get-Content -Raw winutil/third_party/video-shrink/build/ffmpeg.json | ConvertFrom-Json).'win32-x64'.files[0]
+          curl.exe -fsSL --retry 2 -o $archive $file.url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download FFmpeg' }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $file.sha256) { throw 'FFmpeg checksum mismatch' }
+          Expand-Archive $archive -DestinationPath $bin
+          $tools = Join-Path $bin $file.folder
+          foreach ($program in 'ffmpeg.exe','ffprobe.exe') {
+            & (Join-Path $tools $program) -version
+            if ($LASTEXITCODE -ne 0) { throw "$program failed" }
+          }
+          $tools >> $env:GITHUB_PATH
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked -p smooth-shell
       - name: It says what it should

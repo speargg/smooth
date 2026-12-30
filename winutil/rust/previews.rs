@@ -83,6 +83,7 @@ unsafe fn check_home(s: &mut Shell) -> bool {
                 || s.body.items.iter().any(|v| v.text == "Updates")
                 || ![SMOOTH, WINUTIL].iter().all(|id| s.fixed.items.iter().any(|v| v.id == *id))
                 || s.fixed.items.iter().any(|v| v.id == POWER) != power
+                || s.fixed.items.iter().any(|v| v.id == POWER && v.r.left < 216)
                 || icons.iter().any(|v| v.r.left < 12 || v.r.right > 204)
                 || icons.windows(2).any(|p| p[0].r.right > p[1].r.left)
             {

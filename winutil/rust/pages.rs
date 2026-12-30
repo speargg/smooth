@@ -359,7 +359,7 @@ impl Shell {
             fixed.add(rect(x, y, x + pitch, y + 34), OVER + 100 + m.id, Icon, glyph(m.id), self.page == m.id);
         }
         if self.power {
-            fixed.add(rect(166, 20, 200, 54), POWER, Icon, "\u{e7e8}", self.power_busy);
+            fixed.add(rect(730, 20, 764, 54), POWER, Icon, "\u{e7e8}", self.power_busy);
         }
         self.fixed = fixed;
     }
@@ -435,7 +435,7 @@ impl Shell {
             wu_clip(null());
         }
         wu_line(216., 16., 216., (self.height - 16) as f32, 4, 1.);
-        text(&self.title(), rect(242, 16, 766, 58), 0, 6, 0);
+        text(&self.title(), rect(242, 16, 726, 58), 0, 6, 0);
         for item in &self.fixed.items {
             let hover = inside(item.r, self.hover);
             if matches!(item.id, SMOOTH | WINUTIL) {
