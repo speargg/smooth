@@ -101,8 +101,7 @@ impl App {
     }
     pub fn settings_menu(&mut self, monitor: Option<isize>) {
         if self.st.cfg.winutil.default_menu && !self.run.trial && !self.run.hands_off {
-            self.close(false);
-            winutil::open(0);
+            self.open(What::Settings(Page::WinUtil(0)), monitor, None);
         } else {
             self.open(What::Settings(Page::General), monitor, None)
         }
@@ -140,8 +139,11 @@ impl App {
                 if self.run.trial || self.run.hands_off {
                     self.say("WinUtil", tr("That did not work"));
                 } else {
-                    self.close(false);
-                    winutil::open(page);
+                    if matches!(page, winutil::BACK | winutil::POWER) {
+                        winutil::open(page)
+                    } else {
+                        self.open(What::Settings(Page::WinUtil(page)), Some(at.monitor), None);
+                    }
                 }
             }
             Act::Open(w) => {

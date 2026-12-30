@@ -130,6 +130,7 @@ pub enum Menu {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    WinUtil(i32),
     General,
     Look,
     Bar,

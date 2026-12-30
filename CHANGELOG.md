@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.1
+
+- Switch between Smooth and WinUtil without moving the settings window. Appearance in Smooth now controls both views.
+- Find Smooth settings and WinUtil tools from the same search box. Choose Open to go to a matching module.
+- Turning on WinUtil in Islands keeps Show desktop, Tray icons and the tray arrow in their usual positions. Module and battery pins are at the end of the page.
+
 ## 0.9.0
 
 ### WinUtil in Smooth

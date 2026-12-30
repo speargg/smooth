@@ -196,9 +196,6 @@ impl Shell {
             return;
         }
         let h = self.h;
-        if self.page == LOOK && id != 50 {
-            self.finish_font();
-        }
         if id >= MOUSE_CONTROL {
             let result = wu_mouse_click(h, pt, self.clip, self.keyboard);
             if result == 2 {
@@ -212,23 +209,13 @@ impl Shell {
             wu_mix_activate(h, (id - MIX) as usize, value * 2);
         } else if id >= OVER {
             match id {
-                SMOOTH => {
-                    self.hide();
-                    app::send(Event::Smooth);
-                    return;
-                }
-                WINUTIL => self.navigate(HOME),
                 BACK => self.back(),
                 POWER => self.sleep(),
-                CLOSE => {
-                    self.hide();
-                    return;
-                }
                 _ if id >= OVER + 100 => self.navigate(id - OVER - 100),
                 _ => self.navigate(id - OVER),
             }
         } else {
-            let mut pos = POINT { x: self.px(pt.x) + composition::padding(), y: self.px(pt.y) + composition::padding() };
+            let mut pos = POINT { x: self.px(pt.x), y: self.px(pt.y) };
             ClientToScreen(h, &mut pos);
             match self.page {
                 HOME => match id {
@@ -306,7 +293,6 @@ impl Shell {
                     }
                 }
                 CLIP => self.clipboard_action(id, pos),
-                LOOK => self.set_look(id, value),
                 RESET if id == 1 => self.reset(),
                 RESET => self.navigate(HOME),
                 MODULES => {
@@ -336,7 +322,7 @@ impl Shell {
                 _ => {}
             }
         }
-        if IsWindowVisible(h) != 0 {
+        if self.visible {
             self.rebuild()
         }
     }

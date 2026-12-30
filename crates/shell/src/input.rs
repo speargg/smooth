@@ -95,6 +95,7 @@ fn reach(st: &State, monitor: isize, slot: Slot, act: &Act) -> Option<Reach> {
 /// What becomes of files that are let go there. The stash gets what has no such place.
 #[derive(Debug, PartialEq)]
 enum Goal {
+    Video,
     /// On the bar, behind this app or first of all.
     Pin(Option<String>),
     Open(String),
@@ -180,6 +181,20 @@ impl App {
         }
         self.after(Tick::Reveal, 30);
     }
+    fn tools_shown(&self) -> bool {
+        matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) && self.shown.menu.is_none() && !crate::views::settings::finding(&self.st)
+    }
+    fn tool_point(&self, n: usize, x: f32, y: f32) -> Option<(i32, i32)> {
+        if !self.tools_shown() {
+            return None;
+        }
+        let sheet = self.screens[n].surface(Slot::Sheet)?;
+        let r = sheet.rect;
+        if !matches!(sheet.what, What::Settings(Page::WinUtil(_))) || !r.contains(x, y) || x - r.x < 232. || y - r.y < 66. {
+            return None;
+        }
+        Some(((x - r.x) as i32, (y - r.y) as i32))
+    }
     fn moved(&mut self, h: isize, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let pos = (sx, sy);
@@ -193,6 +208,10 @@ impl App {
         }
         self.at_the_edge(n);
         let (x, y) = self.screens[n].desktop_point(sx, sy);
+        if self.tools_shown() && matches!(self.grab, Grab::None) {
+            let (u, v) = self.tool_point(n, x, y).unwrap_or((-999, -999));
+            winutil::input(winutil::Input::Move, u, v);
+        }
         let along = |p: (f32, f32)| self.screens[n].edge.turn(p).0;
         let at = along((x, y));
         match &self.grab {
@@ -640,6 +659,20 @@ impl App {
             return self.let_go();
         }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
+        if button == Button::Left {
+            if let Some((u, v)) = self.tool_point(n, x, y) {
+                self.set_field(None);
+                self.hide_tip();
+                self.show_focus(None);
+                let screen = &self.screens[n];
+                let r = screen.surface(Slot::Sheet).unwrap().rect;
+                let left = screen.m.x + (r.x * screen.scale).round() as i32;
+                let top = screen.m.y + (r.y * screen.scale).round() as i32;
+                win::focus(h);
+                winutil::input(winutil::Input::Down(left, top, screen.scale), u, v);
+                return;
+            }
+        }
         self.point(n, Some((x, y)));
         self.hide_tip();
         self.tray_hover.end();
@@ -792,6 +825,12 @@ impl App {
             self.moved(h, sx, sy);
         }
         let (x, y) = self.screens[n].desktop_point(sx, sy);
+        if matches!(self.grab, Grab::None) && button == Button::Left {
+            if let Some((u, v)) = self.tool_point(n, x, y) {
+                winutil::input(winutil::Input::Up, u, v);
+                return;
+            }
+        }
         let monitor = self.screens[n].m.id;
         let grab = std::mem::replace(&mut self.grab, Grab::None);
         win::capture(None);
@@ -1108,6 +1147,10 @@ impl App {
     fn wheel(&mut self, h: isize, turn: win::Wheel, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
+        if let Some((u, v)) = self.tool_point(n, x, y) {
+            winutil::input(winutil::Input::Wheel(turn.delta), u, v);
+            return;
+        }
         let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
         if !self.modal_allows(slot) {
             return;
@@ -1357,6 +1400,14 @@ impl App {
         if self.shown.menu.is_some() {
             return;
         }
+        if self.tools_shown() && self.st.field.is_none() && winutil::editing() {
+            if let win::Ime::Commit(text) = ime {
+                for c in text.chars() {
+                    winutil::input(winutil::Input::Character(c), 0, 0)
+                }
+            }
+            return;
+        }
         if self.st.field.is_none() {
             self.set_field(self.home_field());
         }
@@ -1397,6 +1448,10 @@ impl App {
             } else if !letters {
                 self.menu_letter(l);
             }
+            return;
+        }
+        if self.tools_shown() && self.st.field.is_none() && winutil::editing() {
+            winutil::input(winutil::Input::Character(c), 0, 0);
             return;
         }
         if self.st.field.is_none() {
@@ -1442,6 +1497,17 @@ impl App {
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
         if self.shown.panel.is_none() && self.shown.menu.is_none() {
             return;
+        }
+        if self.tools_shown() && self.st.field.is_none() {
+            if ctrl && k == VK_F {
+                self.set_field(Some(Field::Find));
+                self.key_used = true;
+                return;
+            }
+            if winutil::editing() || matches!(k, VK_TAB | VK_ESCAPE | VK_RETURN | VK_BACK | VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN | VK_DELETE) || ctrl && k == VK_C {
+                winutil::input(winutil::Input::Key(k.0), 0, 0);
+                return;
+            }
         }
         let menu = self.shown.menu.is_some();
         let letters = self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::Letters));
@@ -2208,6 +2274,7 @@ impl App {
                 self.dropping = true;
                 self.point(n, Some((x, y)));
                 drop::hint(self.goal(n, x, y, load).map(|g| match g {
+                    Goal::Video => Hint { does: Does::Copy, text: "Video Shrink".into() },
                     Goal::Bin => Hint { does: Does::Move, text: tr("Recycle Bin").into() },
                     Goal::Pin(_) => Hint { does: Does::Link, text: tr("Pin to the bar").into() },
                     Goal::Open(id) => Hint { does: Does::Copy, text: tr("Open with {}").replace("{}", &self.st.app_name(&id)) },
@@ -2231,6 +2298,9 @@ impl App {
     fn goal(&self, n: usize, x: f32, y: f32, load: Load) -> Option<Goal> {
         let (slot, place) = self.screens[n].hit(&self.st, x, y)?;
         let files = matches!(load, Load::Files | Load::Programs);
+        if files && slot == Slot::Sheet && self.tools_shown() && winutil::video_active() {
+            return Some(Goal::Video);
+        }
         let on = place.and_then(|p| self.screens[n].spot(slot, p)).map(|s| &s.0.act);
         if files && matches!(on, Some(Act::Url(to)) if to == crate::views::bar::BIN) {
             return Some(Goal::Bin);
@@ -2262,6 +2332,7 @@ impl App {
         });
         self.dragged(h, load, None);
         match goal.filter(|_| !files.is_empty()) {
+            Some(Goal::Video) => return winutil::video_drop(files),
             Some(Goal::Bin) => return self.recycle(files),
             Some(Goal::Open(id)) => return self.open_files(id, files),
             Some(Goal::Pin(after)) => {

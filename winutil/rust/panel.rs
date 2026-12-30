@@ -43,9 +43,6 @@ pub enum Style {
     Value,
     Slider,
     Card,
-    Detail,
-    Well,
-    Swatch,
     Field,
     Meter,
     Segment,
@@ -153,13 +150,7 @@ impl Item {
     }
     pub fn draw(&self, hover: bool, focus: bool) {
         let r = self.r;
-        let radius = match self.style {
-            Segment => 9.5,
-            Swatch => 13.,
-            Icon => 16.,
-            _ => 14.,
-        };
-        let hover = hover && !matches!(self.style, Slider | Field) && !composition::record(composition::Draw::Hover(r, radius));
+        let hover = hover && !matches!(self.style, Slider | Field);
         let on = self.selected;
         let label = &self.text;
         let fg = if on { 9 } else { 6 };
@@ -171,19 +162,9 @@ impl Item {
             2
         };
         match self.style {
-            Detail => text(label, r, 3, 8, 0),
-            Well => fill(r, 12., 18),
             Field => {
                 fill(r, 14., if on { 10 } else { 18 });
                 text(label, inset(r, 14, 0), 5, if !on && label == "Segoe UI" { 8 } else { 6 }, 0);
-            }
-            Swatch => {
-                if !composition::record(composition::Draw::Swatch(r, (self.id - 40) as usize, on)) {
-                    text(&label[..1], r, 1, if on { 9 } else { 6 }, 1);
-                    if on {
-                        wu_round(&r, 13., 9, 1.);
-                    }
-                }
             }
             Card => fill(r, 14., if hover { 3 } else { 1 }),
             Meter => {
@@ -214,9 +195,7 @@ impl Item {
             }
             Toggle => {
                 fill(r, 14., if hover { 3 } else { 2 });
-                let y = (r.top + r.bottom) / 2;
-                fill(rect(r.right - 58, y - 12, r.right - 16, y + 12), 12., if on { 9 } else { 5 });
-                wu_circle((r.right - if on { 28 } else { 46 }) as f32, y as f32, 8.5, if on { 16 } else { 7 });
+                composition::record(composition::Draw::Toggle(r, on));
                 if self.value.is_empty() {
                     text(label, rect(r.left + 16, r.top, r.right - 70, r.bottom), 2, 6, 0);
                 } else {

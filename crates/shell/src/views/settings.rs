@@ -23,6 +23,7 @@ const ROW_RADIUS: f32 = 14.0;
 
 fn page(p: Page) -> (char, &'static str) {
     match p {
+        Page::WinUtil(_) => (g::APPS, "WinUtil"),
         Page::General => (g::SETTINGS, tr("General")),
         Page::Look => (g::BRUSH, tr("Appearance")),
         Page::Bar => (g::BAR, tr("Bar")),
@@ -44,8 +45,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let c = ui.c;
     let mut a = ui.p.area();
     let mut nav = a.cut_left(NAV).inset(12.0, 14.0);
+    let tools = matches!(p, Page::WinUtil(_)).then(winutil::view);
     let mut top = nav.cut_top(46.0);
-    for (name, selected, action) in [(smooth_core::APP, true, Act::Open(What::Settings(Page::General))), ("WinUtil", false, Act::WinUtil(0))] {
+    for (name, selected, action) in [(smooth_core::APP, tools.is_none(), Act::Open(What::Settings(Page::General))), ("WinUtil", tools.is_some(), Act::WinUtil(0))] {
         let r = top.cut_left(96.).inset(2., 3.);
         if selected {
             ui.p.fill(r, 12., c.well);
@@ -53,7 +55,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
         ui.spot(r, name, 12., action).role = Role::Radio(selected);
         let mut q = r.inset(7., 0.);
         let logo = q.cut_left(20.).center(18., 18.);
-        if selected {
+        if name == smooth_core::APP {
             mark(ui, logo)
         } else {
             winutil_mark(ui, logo)
@@ -64,16 +66,37 @@ pub fn draw(ui: &mut Ui, p: Page) {
     nav.cut_top(4.0);
     ui.field(nav.cut_top(34.0), Field::Find, tr("Find a setting"), Some(g::SEARCH), 13.0);
     nav.cut_top(8.0);
-    let step = (nav.h / Page::ALL.len() as f32).min(38.0);
     let finding = finding(ui.st);
-    for x in Page::ALL {
-        let r = nav.cut_top(step).inset(0.0, 1.0);
-        let on = x == p && !finding;
-        let (gl, name) = page(x);
+    let mut pages = Vec::new();
+    if let Some(t) = &tools {
+        pages.push(Page::WinUtil(0));
+        pages.extend(t.nav.iter().copied().map(Page::WinUtil));
+        pages.push(Page::WinUtil(winutil::MODULES));
+        if !t.footer.is_empty() {
+            let mut foot = nav.cut_bottom(36.);
+            let w = (foot.w / t.footer.len() as f32).min(36.);
+            for id in &t.footer {
+                let (gl, name) = tool_label(*id);
+                ui.icon_button(foot.cut_left(w), gl, name, Act::WinUtil(*id)).role = Role::Radio(!finding && t.current == *id);
+            }
+        }
+    } else {
+        pages.extend(Page::ALL)
+    }
+    let step = (nav.h / pages.len() as f32).min(38.);
+    for x in pages {
+        let r = nav.cut_top(step).inset(0., 1.);
+        let (gl, name, on, action) = if let Page::WinUtil(id) = x {
+            let (gl, name) = tool_label(id);
+            (gl, name, !finding && tools.as_ref().is_some_and(|t| t.current == id), Act::WinUtil(id))
+        } else {
+            let (gl, name) = page(x);
+            (gl, name, !finding && x == p, Act::Open(What::Settings(x)))
+        };
         if on {
             ui.out.ring = Some((r, 12.0));
         }
-        ui.spot(r, name, 12.0, Act::Open(What::Settings(x))).role = Role::Radio(on);
+        ui.spot(r, name, 12.0, action).role = Role::Radio(on);
         let mut q = r.inset(11.0, 0.0);
         ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
         q.cut_left(11.0);
@@ -86,6 +109,19 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    if let Some(t) = tools.filter(|_| !finding) {
+        if t.back {
+            ui.icon_button(head.cut_right(36.), g::BACK, tr("Back"), Act::WinUtil(winutil::BACK));
+        }
+        if t.power {
+            ui.icon_button(head.cut_right(36.), g::POWER, "M27Q X power", Act::WinUtil(winutil::POWER));
+        }
+        let (_, name) = tool_label(t.current);
+        let title = if winutil::modules().iter().any(|m| m.name == t.title) || t.title == "Home" { name } else { &t.title };
+        ui.text(title, head, 20., 600, c.text);
+        super::tools::draw(ui);
+        return;
+    }
     ui.text(if finding { tr("Find a setting") } else { page(p).1 }, head, 20.0, 600, c.text);
     a.cut_top(8.0);
     // Measure the page by laying it out without painting.
@@ -116,8 +152,63 @@ fn fill(ui: &mut Ui, a: Rect, dry: bool, p: Page) -> f32 {
         l.find = Some(Find { page: Some(p), section: "" });
         rows(&mut l, p);
     }
+    l.find = None;
+    let query = l.ui.st.draft(Field::Find);
+    let mut first = true;
+    for &(id, setting, aliases) in TOOLS {
+        let name = tool_label(id).1;
+        if mentions(query, &["WinUtil", name, english(name).unwrap_or(""), setting, aliases]) {
+            if first {
+                l.section("WinUtil");
+                first = false;
+            }
+            l.button(setting, name, tr("Open"), Act::WinUtil(id));
+        }
+    }
     l.a.h
 }
+
+fn tool_label(id: i32) -> (char, &'static str) {
+    match id {
+        0 => (g::HOME, tr("Home")),
+        winutil::MODULES => (g::APPS, "Modules"),
+        _ => winutil::modules().iter().find(|m| m.id == id).map_or((g::APPS, "WinUtil"), |m| (m.glyph, tr(&m.name))),
+    }
+}
+const TOOLS: &[(i32, &str, &str)] = &[
+    (0, "Menu shortcut", "skrót klawiszowy hotkey"),
+    (0, "Import settings / Export settings", "backup kopia zapasowa reset to defaults"),
+    (0, "M27Q X power", "shortcut wyłącz monitor"),
+    (1, "Pin to home", "move to top reset priority device icon przypnij"),
+    (1, "Battery devices", "2.4 GHz usb bluetooth device icon urządzenia bateria baterie"),
+    (1, "Low battery (15%)", "notifications niski poziom baterii"),
+    (1, "Battery fully charged", "notifications powiadomienia naładowanie"),
+    (2, "Display brightness", "jasność DDC/CI monitor"),
+    (2, "Resolution / Refresh rate", "NVIDIA Hz rozdzielczość odświeżanie"),
+    (2, "Scaling / Color depth", "NVIDIA scale on skalowanie kolory"),
+    (3, "Volume shortcuts", "application add profile saved profiles skróty"),
+    (3, "Control one player", "media keys multimedia odtwarzacz"),
+    (3, "Audio applications", "volume step głośność skróty dźwięk"),
+    (3, "Media players", "multimedia odtwarzacze"),
+    (4, "Turn off LEDs", "lighting RGB oświetlenie podświetlenie wyłącz"),
+    (4, "Apply when Smooth starts", "lighting led startup autostart"),
+    (4, "Set up or refresh LED access", "lighting remove administrator uprawnienia"),
+    (5, "Apps", "CPU profiles processes processor affinity priority procesor aplikacje priorytet"),
+    (5, "Use custom CPU cores", "exclude CPU 0 SMT siblings choose cores affinity rdzenie"),
+    (5, "Apply when app starts", "process priority profile priorytet"),
+    (6, "Upload to Imgur", "custom client ID"),
+    (6, "Save folder", "output format JPG PNG zapis folder"),
+    (6, "Screenshot", "capture region copy clipboard save hotkey zrzut ekranu"),
+    (12, "Mouse", "layout edges display apps cursor mysz kursor krawędzie"),
+    (13, "Mixer", "audio volume sound mikser głośności"),
+    (14, "Clipboard", "history copy paste schowek historia"),
+    (15, "Remove sound", "mute wycisz usuń dźwięk"),
+    (15, "Hardware acceleration", "gpu akceleracja sprzętowa"),
+    (15, "Automatically copy finished files", "kopiowanie"),
+    (15, "Limit per file", "custom size MB rozmiar"),
+    (15, "Video Shrink", "compression bitrate quality size codec fps ffmpeg kompresja wideo"),
+    (winutil::MODULES, "Modules", "footer order kolejność moduły stopka"),
+];
 
 struct List<'u, 'a, 'p> {
     ui: &'u mut Ui<'a, 'p>,
@@ -503,6 +594,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Ai => &["ai.t3", "ai.claude", "ai.codex", "ai.ask_claude", "ai.ask_codex", "ai.orca", "ai.number", "ai.both", "ai.count", "ai.detail", "ai.grouped", "ai.warn"],
         Page::Feeds => &["weather.units", "weather.air"],
         Page::Privacy => &["feeds.clipboard", "feeds.skip_secrets", "feeds.forget_days", "feeds.remember"],
+        Page::WinUtil(_) => &[],
         Page::About => &["general.updates"],
     }
 }
@@ -539,6 +631,7 @@ fn page_rows(l: &mut List, p: Page) {
         Page::Ai => ai(l),
         Page::Feeds => feeds(l),
         Page::Privacy => privacy(l),
+        Page::WinUtil(_) => {}
         Page::About => about(l),
     }
 }
@@ -783,26 +876,6 @@ fn islands(l: &mut List) {
                 l.pick(island_name(i), sub, &places)
             }
         }
-        if i == Island::WinUtil && now.is_some() {
-            l.section(tr("Pin icons"));
-            for m in winutil::modules() {
-                let id = m.id;
-                l.switch(tr(&m.name), "", cfg.winutil.modules.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.modules, id))));
-            }
-            l.section(tr("Batteries of devices"));
-            l.pick("2.4 GHz", "", picks!(cfg.winutil.rings_only,winutil.rings_only; tr("Only rings")=>true,tr("Symbols too")=>false));
-            l.button(tr("Devices"), "WinUtil", tr("Open"), Act::WinUtil(1));
-            for d in &st.receivers {
-                let id = d.id.clone();
-                let detail = d.percent.map_or_else(|| tr("Not connected").to_string(), |v| percent(u32::from(v)));
-                l.switch(&d.name, &detail, cfg.winutil.devices.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
-            }
-            for key in cfg.winutil.devices.iter().filter(|id| !st.receivers.iter().any(|d| d.id == **id)) {
-                let id = key.clone();
-                l.switch(key, tr("Not connected"), true, Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
-            }
-            l.section(tr("On the bar"));
-        }
         if i == Island::Disk && now.is_some() {
             l.pick(tr("On the disk island"), "", picks!(cfg.bar.disk, bar.disk; tr("Free space") => DiskShows::Free, tr("Activity") => DiskShows::Activity));
             // Known since the island measures them.
@@ -915,6 +988,25 @@ fn islands(l: &mut List) {
         l.toggle(tr("Name it in the pill"), tr("For a moment, when the language changes"), cfg.status.keyboard_pill, |c| c.status.keyboard_pill ^= true);
     }
     pill(l);
+    if cfg.bar.zone(Island::WinUtil).is_some() {
+        l.section(tr("Pin icons"));
+        for m in winutil::modules() {
+            let id = m.id;
+            l.switch(tr(&m.name), "", cfg.winutil.modules.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.modules, id))));
+        }
+        l.section(tr("Batteries of devices"));
+        l.pick("2.4 GHz", "", picks!(cfg.winutil.rings_only,winutil.rings_only; tr("Only rings")=>true,tr("Symbols too")=>false));
+        l.button(tr("Devices"), "WinUtil", tr("Open"), Act::WinUtil(1));
+        for d in &st.receivers {
+            let id = d.id.clone();
+            let detail = d.percent.map_or_else(|| tr("Not connected").to_string(), |v| percent(u32::from(v)));
+            l.switch(&d.name, &detail, cfg.winutil.devices.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
+        }
+        for key in cfg.winutil.devices.iter().filter(|id| !st.receivers.iter().any(|d| d.id == **id)) {
+            let id = key.clone();
+            l.switch(key, tr("Not connected"), true, Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
+        }
+    }
 }
 
 fn pill(l: &mut List) {
@@ -1491,6 +1583,19 @@ pub(super) fn winutil_mark(ui: &Ui, r: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn search_covers_all_tools_and_only_existing_pages() {
+        for m in winutil::modules() {
+            assert!(TOOLS.iter().any(|row| row.0 == m.id), "{}", m.name);
+        }
+        for &(id, setting, aliases) in TOOLS {
+            assert!(matches!(id, 0 | winutil::MODULES) || winutil::modules().iter().any(|m| m.id == id));
+            assert!(!mentions("appearance", &[setting, aliases]));
+        }
+        for (q, id) in [("oświetlenie", 4), ("refresh rate", 2), ("hardware acceleration", 15), ("schowek", 14)] {
+            assert!(TOOLS.iter().any(|&(page, label, keys)| page == id && mentions(q, &[label, keys])));
+        }
+    }
     #[test]
     fn every_setting_is_on_one_page_or_stays_when_all_start_over() {
         // What people have put together themselves, or what is not on a page at all.

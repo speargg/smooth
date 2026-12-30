@@ -1580,7 +1580,21 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::WinUtil(event) => match event {
-                winutil::Event::Smooth => self.open(What::Settings(Page::General), None, None),
+                winutil::Event::Open(page) => self.open(What::Settings(Page::WinUtil(page)), None, None),
+                winutil::Event::Closed => {
+                    if matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) {
+                        self.close(false)
+                    }
+                }
+                winutil::Event::Restart => {
+                    self.close(false);
+                    winutil::restart();
+                }
+                winutil::Event::Refresh => {
+                    if matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) {
+                        self.dirty |= topic::VIEW
+                    }
+                }
                 winutil::Event::Notice(title, body) => self.say(&title, &body),
                 winutil::Event::Devices(list) => {
                     if st.receivers != list {
@@ -2736,6 +2750,11 @@ impl App {
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
         });
+        if let What::Settings(Page::WinUtil(page)) = what {
+            winutil::open(page)
+        } else if matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) {
+            winutil::hide()
+        }
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
         self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
@@ -2892,6 +2911,7 @@ impl App {
         let Some(p) = self.shown.panel.take() else { return };
         self.cover();
         match p.what {
+            What::Settings(Page::WinUtil(_)) => winutil::hide(),
             What::Switcher => self.clear_switch(),
             What::Start => self.theirs.closed(),
             _ => {}

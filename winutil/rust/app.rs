@@ -1,8 +1,6 @@
-//! Smooth owns the process. The WinUtil flyout has its own STA and message loop.
+//! Smooth owns the UI thread and message loop. The hidden HWND receives native module events.
 use super::*;
-use std::sync::{Mutex, OnceLock};
-use std::thread::JoinHandle;
-
+use std::sync::OnceLock;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Battery {
     pub id: String,
@@ -11,7 +9,10 @@ pub struct Battery {
     pub percent: Option<u8>,
 }
 pub enum Event {
-    Smooth,
+    Open(i32),
+    Refresh,
+    Closed,
+    Restart,
     Devices(Vec<Battery>),
     Notice(String, String),
 }
@@ -22,83 +23,35 @@ pub(crate) fn send(event: Event) {
     }
 }
 
-#[derive(Default)]
-struct Panel {
-    window: usize,
-    pending: Option<i32>,
-    stopping: bool,
-    thread: Option<JoinHandle<()>>,
-}
-static PANEL: std::sync::LazyLock<Mutex<Panel>> = std::sync::LazyLock::new(Default::default);
-
-impl Panel {
-    fn deliver(&mut self) {
-        if self.window == 0 {
-            return;
-        }
-        unsafe {
-            if self.stopping {
-                PostMessageW(self.window as HWND, WM_CLOSE, 0, 0);
-            } else if let Some(page) = self.pending.take() {
-                PostMessageW(self.window as HWND, WM_APP + 221, page as _, 0);
-            }
-        }
-    }
-}
 pub fn start(notify: impl Fn(Event) + Send + Sync + 'static) {
     let _ = NOTIFY.set(Box::new(notify));
-    let mut panel = PANEL.lock().unwrap();
-    if panel.thread.as_ref().is_some_and(|t| !t.is_finished()) {
-        return;
-    }
-    panel.thread = std::thread::Builder::new()
-        .name("WinUtil".into())
-        .spawn(|| unsafe {
-            loop {
-                let _apartment = support::Apartment::enter(false);
-                #[cfg(not(test))]
-                let _ = store::DIRECTORY.set(startup::directory().join("Clipboard"));
-                let instance = GetModuleHandleW(null());
-                let icon = LoadIconW(null_mut(), IDI_APPLICATION);
-                let h = winutil_window(instance, Some(flyout::window::proc), icon, 880);
-                if h.is_null() {
-                    send(Event::Notice("WinUtil".into(), "Could not open WinUtil".into()));
-                    break;
-                }
-                flyout::start();
-                {
-                    let mut p = PANEL.lock().unwrap();
-                    p.window = h as usize;
-                    p.deliver();
-                }
-                dispatch();
-                PANEL.lock().unwrap().window = 0;
-                backup::apply_pending();
-                if !flyout::restart() || PANEL.lock().unwrap().stopping {
-                    break;
-                }
-                flyout::reset_panel();
-            }
-        })
-        .ok();
+    initialize();
 }
-pub fn open(page: i32) {
-    let mut p = PANEL.lock().unwrap();
-    p.pending = Some(page);
-    p.deliver()
+fn initialize() {
+    #[cfg(not(test))]
+    let _ = store::DIRECTORY.set(startup::directory().join("Clipboard"));
+    unsafe {
+        let h = winutil_window(GetModuleHandleW(null()), Some(flyout::window::proc), null_mut(), 880);
+        if h.is_null() {
+            send(Event::Notice("WinUtil".into(), "Could not initialize modules".into()));
+            return;
+        }
+        flyout::start();
+    }
 }
 pub fn stop() {
-    let thread = {
-        let mut p = PANEL.lock().unwrap();
-        p.stopping = true;
-        p.deliver();
-        p.thread.take()
-    };
-    if let Some(t) = thread {
-        let _ = t.join();
+    if flyout::shutdown() {
+        unsafe {
+            history::shutdown();
+        }
+        backup::apply_pending();
     }
 }
-
+pub fn restart() {
+    stop();
+    flyout::reset_panel();
+    initialize();
+}
 pub fn command(arg: &str) -> Option<i32> {
     if !arg.starts_with('/') {
         return None;

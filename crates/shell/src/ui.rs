@@ -410,7 +410,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.draw_toggle(r, pad, on);
         self.spot(r, label, radius, act).role = Role::Toggle(on);
     }
-    fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
+    pub(crate) fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
         let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
         if on {
             self.p.fill(t, 12.0, self.c.accent);

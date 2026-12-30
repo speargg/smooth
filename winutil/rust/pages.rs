@@ -5,9 +5,6 @@ const GLYPHS: [&str; 6] = ["Auto", "\u{e962}", "\u{e7f6}", "\u{e765}", "\u{e7fc}
 fn name(id: i32) -> String {
     read(ModuleName(id))
 }
-fn glyph(id: i32) -> String {
-    read(ModuleGlyph(id))
-}
 pub(super) fn device_icon(d: &Device, choice: usize) -> &'static str {
     let lower = d.name.to_lowercase();
     GLYPHS[if choice > 0 {
@@ -49,7 +46,6 @@ impl Shell {
             HOME => "Home".into(),
             APPS => cpu_ui::title(),
             SHOT => shot_ui::title(),
-            LOOK => "Appearance".into(),
             MODULES => "Modules".into(),
             RESET => "Reset WinUtil".into(),
             AUDIO_LIST => "Audio applications".into(),
@@ -266,7 +262,6 @@ impl Shell {
             SHOT => shot_ui::build(&mut p),
             VIDEO => video::build(&mut p),
             CLIP => self.clipboard.build(&mut p),
-            LOOK => self.appearance(&mut p),
             RESET => {
                 p.gap(12);
                 p.section("Restore default settings?");
@@ -320,74 +315,20 @@ impl Shell {
         }
         self.clip = rect(232, top, 867, self.height - 16);
         for item in &mut p.items {
-            if item.id < MIX && !matches!(self.page, MODULES | LOOK) {
+            if item.id < MIX && self.page != MODULES {
                 item.r = panel::content(item.r);
             }
         }
         self.body = p;
-        let mut fixed = Panel::default();
-        fixed.add(rect(12, 15, 106, 58), SMOOTH, Button, "Smooth", false);
-        fixed.add(rect(110, 15, 204, 58), WINUTIL, Button, "WinUtil", true);
-        let mut nav = vec![(HOME, "Home".to_owned(), "\u{e80f}".to_owned())];
-        for m in self.modules.iter().filter(|m| m.mode == 1) {
-            nav.push((m.id, name(m.id), glyph(m.id)));
-        }
-        for (page, label, icon) in [(LOOK, "Appearance", "\u{e771}"), (MODULES, "Modules", "\u{e71d}")] {
-            nav.push((page, label.into(), icon.into()));
-        }
-        let pitch = ((self.height - 122) / nav.len() as i32).min(40);
-        let current = match self.page {
-            AUDIO_LIST | MEDIA_LIST => AUDIO,
-            RESET => HOME,
-            x => x,
-        };
-        for (i, (page, label, icon)) in nav.into_iter().enumerate() {
-            let y = 66 + i as i32 * pitch;
-            fixed.add(rect(12, y + 1, 204, y + pitch - 2), OVER + 100 + page, Button, label, page == current);
-            fixed.items.last_mut().unwrap().value = icon;
-        }
-        if matches!(self.page, RESET | AUDIO_LIST | MEDIA_LIST | APPS | MOUSE) || (self.page == CLIP && self.clipboard.has_detail()) || self.device_menu.is_some() || self.menu != 0 {
-            fixed.add(rect(774, 20, 808, 54), BACK, Icon, "\u{e72b}", false);
-        }
-        fixed.add(rect(820, 20, 854, 54), CLOSE, Icon, "\u{e711}", false);
-        let footer: Vec<_> = self.modules.iter().filter(|v| v.mode == 2).collect();
-        let n = footer.len() as i32;
-        let pitch = (180 / n.max(1)).min(36);
-        let y = self.height - 48;
-        for (i, m) in footer.iter().enumerate() {
-            let x = 16 + i as i32 * pitch;
-            fixed.add(rect(x, y, x + pitch, y + 34), OVER + 100 + m.id, Icon, glyph(m.id), self.page == m.id);
-        }
-        if self.power {
-            fixed.add(rect(730, 20, 764, 54), POWER, Icon, "\u{e7e8}", self.power_busy);
-        }
-        self.fixed = fixed;
     }
-    pub(super) unsafe fn paint(&self, dc: HDC, path: Option<&str>) -> bool {
-        if composition::present(self.h, path, &self.look, || self.draw()) {
-            return true;
-        }
-        if !wu_begin(self.h, dc) {
-            return false;
-        }
-        wu_clear(0);
-        self.draw();
-        let ok = path.is_none_or(|v| {
-            let buf = wide(v);
-            wu_preview(buf.as_ptr(), buf.len() - 1)
-        });
-        wu_end();
-        ok
+    pub(super) fn can_back(&self) -> bool {
+        matches!(self.page, RESET | AUDIO_LIST | MEDIA_LIST | APPS | MOUSE) || (self.page == CLIP && self.clipboard.has_detail()) || self.device_menu.is_some() || self.menu != 0
     }
-    unsafe fn draw(&self) {
+    pub(super) unsafe fn draw(&self) {
         let r = self.clip;
         let hover = if inside(r, self.hover) { self.hover } else { NIL };
         let focus = if self.keyboard { self.focus } else { 0 };
-        // Long, virtualised lists still paint just their viewport.
-        let strip = composition::active() && !self.preview && self.max_scroll > 0 && self.max_scroll + self.height < 3000 && !matches!(self.page, MOUSE | MODULES | MIXER | MEDIA_LIST);
-        if !strip {
-            wu_clip(&r);
-        }
+        wu_clip(&r);
         if self.page == MOUSE {
             wu_mouse_draw(hover, r)
         }
@@ -401,7 +342,7 @@ impl Shell {
             wu_circle(if self.power { 826. } else { 806. }, (pill.top + 20) as f32, 6., 16);
         }
         for item in &self.body.items {
-            if !strip && (item.r.bottom <= r.top || item.r.top >= r.bottom) {
+            if item.r.bottom <= r.top || item.r.top >= r.bottom {
                 continue;
             }
             let focused = focus != 0 && item.id == focus;
@@ -422,62 +363,12 @@ impl Shell {
                 item.draw(item.id != 0 && inside(item.r, hover), focused)
             }
         }
-        if strip {
-            composition::record(composition::Draw::Scroll(r, self.page, self.scroll, self.max_scroll));
-        }
-        if self.max_scroll > 0 && !strip {
+        if self.max_scroll > 0 {
             let h = r.bottom - r.top - 6;
             let len = (h * h / (h + self.max_scroll)).max(18);
             let y = r.top + 3 + (h - len) * self.scroll / self.max_scroll;
             fill(rect(861, y, 864, y + len), 1.5, 5)
         }
-        if !strip {
-            wu_clip(null());
-        }
-        wu_line(216., 16., 216., (self.height - 16) as f32, 4, 1.);
-        text(&self.title(), rect(242, 16, 726, 58), 0, 6, 0);
-        for item in &self.fixed.items {
-            let hover = inside(item.r, self.hover);
-            if matches!(item.id, SMOOTH | WINUTIL) {
-                let r = item.r;
-                if hover || item.selected {
-                    fill(r, 12., 2)
-                }
-                if focus == item.id {
-                    wu_round(&r, 12., 9, 1.)
-                }
-                if item.id == WINUTIL {
-                    wu_round(&rect(r.left + 8, 29, r.left + 26, 42), 3., 9, 1.8);
-                    fill(rect(r.left + 12, 43, r.left + 22, 45), 1., 9);
-                } else {
-                    for i in 0..4 {
-                        let (x, y) = (r.left + 8 + (i % 2) * 10, 27 + (i / 2) * 10);
-                        fill(rect(x, y, x + 8, y + 8), if item.selected { 2. } else { 3.5 }, if i == 0 || i == 3 { 9 } else { 17 });
-                    }
-                }
-                text(&item.text, rect(r.left + 30, r.top, r.right, r.bottom), 5, 6, 0);
-            } else if item.style == Button {
-                let r = item.r;
-                if item.selected && !composition::record(composition::Draw::Ring(r)) {
-                    wu_round(&r, 12., 9, 2.);
-                }
-                if hover && !composition::record(composition::Draw::Hover(r, 12.)) {
-                    fill(r, 12., 2);
-                }
-                if focus == item.id {
-                    wu_round(&r, 12., 9, 1.)
-                }
-                text(&item.value, rect(23, r.top, 41, r.bottom), 6, if item.selected { 9 } else { 7 }, 1);
-                text(&item.text, rect(52, r.top, 199, r.bottom), if item.selected { 1 } else { 5 }, 6, 0);
-            } else {
-                item.draw(hover, focus == item.id);
-                if hover && item.id >= OVER + 100 {
-                    let x = (item.r.left - 43).clamp(4, 82);
-                    let tip = rect(x, item.r.top - 32, x + 130, item.r.top - 4);
-                    fill(tip, 10., 3);
-                    text(&name(item.id - OVER - 100), tip, 3, 6, 1);
-                }
-            }
-        }
+        wu_clip(null());
     }
 }

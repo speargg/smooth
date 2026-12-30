@@ -234,8 +234,6 @@ impl State {
         if self.hook.is_null() {
             self.cancel();
             self.status = "Cannot capture keyboard input".into()
-        } else {
-            SetFocus(self.hwnd);
         }
     }
     unsafe fn bind(&mut self, mods: u32, key: u32) {
@@ -290,7 +288,6 @@ impl State {
         }
         self.cancel();
         if !self.edit.is_null() {
-            SetFocus(self.edit);
             return;
         }
         let dpi = crate::render::settings_dpi(self.hwnd) as i32;
@@ -301,8 +298,8 @@ impl State {
             w!("EDIT"),
             wide(&self.cfg.client).as_ptr(),
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL as u32,
-            px(r.left + 116) + crate::render::composition::padding(),
-            px(r.top + 5) + crate::render::composition::padding(),
+            px(r.left + 116),
+            px(r.top + 5),
             px(width(r) - 120),
             px(30),
             self.hwnd,
@@ -313,9 +310,7 @@ impl State {
         if !self.edit.is_null() {
             SendMessageW(self.edit, 0xc5, 200, 0);
             SendMessageW(self.edit, WM_SETFONT, GetStockObject(DEFAULT_GUI_FONT) as _, 1);
-            SetWindowSubclass(self.edit, Some(client_proc), 2, 0);
             SendMessageW(self.edit, 0xb1, 0, -1);
-            SetFocus(self.edit);
         }
     }
     unsafe fn close_region(&mut self) {
@@ -401,16 +396,8 @@ impl State {
         }
     }
 }
-unsafe extern "system" fn client_proc(edit: HWND, msg: u32, key: usize, data: isize, _: usize, _: usize) -> isize {
-    if msg == WM_KEYDOWN && matches!(key as u16, VK_RETURN | VK_ESCAPE) {
-        with_state(|s| {
-            s.finish_edit(key as u16 == VK_RETURN);
-            SetFocus(s.hwnd);
-            crate::panel::refresh(s.hwnd, false)
-        });
-        return 0;
-    }
-    DefSubclassProc(edit, msg, key, data)
+pub(crate) fn editing() -> bool {
+    with_state(|s| !s.edit.is_null()).unwrap_or_default()
 }
 pub fn initialize(h: HWND, settings_ini: &Path) {
     unsafe {
@@ -445,9 +432,6 @@ pub fn reset_preferences() {
         s.global();
         s.status.clear();
     });
-}
-pub fn selection_active() -> bool {
-    with_state(|s| s.region.is_some()).unwrap_or(true)
 }
 pub fn clipboard_test() -> i32 {
     unsafe { image::clipboard_test() }
@@ -556,7 +540,13 @@ pub(crate) fn view() -> Option<View> {
         capturing: s.capturing,
         jpeg: s.cfg.jpeg,
         folder: s.cfg.folder.file_name().unwrap_or_else(|| s.cfg.folder.as_os_str()).to_string_lossy().into_owned(),
-        client: s.cfg.client.clone(),
+        client: if s.edit.is_null() {
+            s.cfg.client.clone()
+        } else {
+            let mut value = [0; 256];
+            let n = unsafe { GetWindowTextW(s.edit, value.as_mut_ptr(), 256) };
+            format!("{}▏", String::from_utf16_lossy(&value[..n as usize]))
+        },
         option: s.cfg.option,
         status: s.status.clone(),
     })
@@ -656,7 +646,7 @@ pub(crate) fn message(h: HWND, msg: u32, key: usize, data: isize, active: bool) 
         }
         return true;
     }
-    if !matches!(msg, COPY_ACTION | UPLOAD_RESULT | HOTKEY_CAPTURED | WM_TIMER | WM_COMMAND | WM_MOUSEWHEEL | WM_LBUTTONDOWN | WM_KEYDOWN) {
+    if !matches!(msg, COPY_ACTION | UPLOAD_RESULT | HOTKEY_CAPTURED | WM_TIMER | WM_CHAR | WM_MOUSEWHEEL | WM_LBUTTONDOWN | WM_KEYDOWN) {
         return false;
     }
     with_state(|s| unsafe {
@@ -676,8 +666,20 @@ pub(crate) fn message(h: HWND, msg: u32, key: usize, data: isize, active: bool) 
                 crate::panel::refresh(h, false)
             }
             WM_TIMER if matches!(key, COPY_EXPIRY | COPY_BANNER) => s.copy.timer(h, key),
-            WM_COMMAND if !s.edit.is_null() && data as HWND == s.edit && key >> 16 == EN_KILLFOCUS as usize => {
-                s.finish_edit(true);
+            WM_CHAR | WM_KEYDOWN if active && !s.edit.is_null() => {
+                match (msg, key as u16) {
+                    (WM_KEYDOWN, VK_ESCAPE | VK_RETURN | VK_TAB) => s.finish_edit(key as u16 != VK_ESCAPE),
+                    (WM_KEYDOWN, VK_V) if GetKeyState(VK_CONTROL as _) < 0 => {
+                        SendMessageW(s.edit, WM_PASTE, 0, 0);
+                    }
+                    (WM_KEYDOWN, VK_A) if GetKeyState(VK_CONTROL as _) < 0 => {
+                        SendMessageW(s.edit, 0xb1, 0, -1);
+                    }
+                    (WM_KEYDOWN, VK_DELETE) | (WM_CHAR, _) => {
+                        SendMessageW(s.edit, msg, key, data);
+                    }
+                    _ => {}
+                }
                 crate::panel::refresh(h, false)
             }
             WM_KEYDOWN if active && s.capturing.is_some() => {

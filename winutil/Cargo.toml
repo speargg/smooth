@@ -30,6 +30,5 @@ windows-sys = {version = "0.61", features = [
 ]}
 
 smooth-compose = {path="../crates/compose"}
-smooth-motion = {path="../crates/motion"}
 smooth-shapes = {path="../crates/shapes"}
 winutil-markup = {path="third_party/markup"}

@@ -21,15 +21,12 @@ use windows_sys::Win32::{
 };
 #[path = "actions.rs"]
 mod actions;
-#[path = "appearance.rs"]
-mod appearance;
 #[path = "clipboard.rs"]
 mod clipboard;
-#[path = "video.rs"]
-pub(crate) mod video;
-const LOOK: i32 = 27;
 #[path = "pages.rs"]
 mod pages;
+#[path = "video.rs"]
+pub(crate) mod video;
 const HOME: i32 = 0;
 const DEVICES: i32 = 1;
 const DISPLAY: i32 = 2;
@@ -41,7 +38,7 @@ const MOUSE: i32 = 12;
 const MIXER: i32 = 13;
 const VIDEO: i32 = 15;
 const CLIP: i32 = 14;
-const MODULES: i32 = 22;
+pub const MODULES: i32 = 22;
 const RESET: i32 = 24;
 const AUDIO_LIST: i32 = 25;
 const MEDIA_LIST: i32 = 26;
@@ -49,9 +46,8 @@ const BRIGHT_READY: u32 = WM_APP + 215;
 const POWER_READY: u32 = WM_APP + 216;
 const MEDIA_READY: u32 = WM_APP + 217;
 const OVER: i32 = 10000;
-const BACK: i32 = OVER + 1;
-const POWER: i32 = OVER + 2;
-const CLOSE: i32 = OVER + 3;
+pub const BACK: i32 = OVER + 1;
+pub const POWER: i32 = OVER + 2;
 const MIX: i32 = 20000;
 const MOUSE_CONTROL: i32 = 30000;
 const NIL: POINT = POINT { x: -999, y: -999 };
@@ -88,10 +84,8 @@ struct Bright {
 struct Shell {
     h: HWND,
     hid: *mut c_void,
-    hook: HHOOK,
+    visible: bool,
     prefs: Settings,
-    look: settings::Look,
-    font_edit: Option<String>,
     clipboard: clipboard::Page,
     ini: Vec<u16>,
     extra: Extra,
@@ -99,7 +93,6 @@ struct Shell {
     power: bool,
     page: i32,
     body: Panel,
-    fixed: Panel,
     clip: RECT,
     scroll: i32,
     max_scroll: i32,
@@ -132,14 +125,12 @@ struct Shell {
     preview: bool,
     closing: bool,
     keyboard: bool,
-    opened: u64,
     dirty: bool,
 }
 thread_local! {
  static UI:RefCell<Shell>=RefCell::new(Shell::default());
  static LOAD:RefCell<Extra>=RefCell::new(Extra::default());
  static OWNER:Cell<HWND>=const{Cell::new(null_mut())};
- static RESTART:Cell<bool>=const{Cell::new(false)};
 }
 fn with<R>(f: impl FnOnce(&mut Shell) -> R) -> Option<R> {
     UI.with(|v| v.try_borrow_mut().ok().map(|mut s| f(&mut s)))
@@ -155,9 +146,6 @@ pub unsafe fn open_clipboard() {
 }
 pub fn flush() {
     with(|s| unsafe { s.save() });
-}
-pub fn restart() -> bool {
-    RESTART.get()
 }
 pub fn start() {
     with(|s| unsafe {
@@ -206,7 +194,6 @@ impl Shell {
         self.dirty = false;
         let file = self.ini.as_ptr();
         wu_modules(&mut self.modules, file, &mut self.power, true);
-        self.look.save(file);
         self.put("MainBrightnessMonitor", &self.main_display);
         self.put("PinnedBatteryDevices", &self.pins.join("|"));
         let strings = self.extra.strings.each_ref().map(|s| wide(s));
@@ -225,7 +212,6 @@ impl Shell {
     unsafe fn load(&mut self) {
         self.ini = wide(&file().to_string_lossy());
         settings::wu_load(self.ini.as_ptr(), &mut self.prefs, receive);
-        self.look = settings::Look::load(self.ini.as_ptr());
         self.extra = LOAD.take();
         self.volume.step = self.prefs.volume_step;
         self.main_display = self.get("MainBrightnessMonitor");
@@ -365,7 +351,6 @@ impl Shell {
         }
     }
     unsafe fn leave(&mut self) {
-        self.finish_font();
         self.clipboard = Default::default();
         wu_mix_close(self.h);
         if shortcut::wu_capturing() {
@@ -463,10 +448,8 @@ impl Shell {
 mod previews;
 #[path = "window.rs"]
 pub mod window;
-pub use previews::preview;
+pub use previews::{preview, preview_page};
 
-const SMOOTH: i32 = OVER + 70;
-const WINUTIL: i32 = OVER + 71;
 impl Shell {
     fn publish_devices(&self) {
         let alert = thresholds(&mut self.levels.borrow_mut(), &self.devices, self.prefs.notify_battery_full, self.prefs.notify_battery_low);
@@ -529,6 +512,123 @@ fn thresholds(previous: &mut HashMap<String, i32>, list: &[Device], full: bool, 
     events
 }
 pub fn reset_panel() {
-    RESTART.set(false);
     UI.set(Shell::default());
+}
+
+pub fn shutdown() -> bool {
+    let h = OWNER.get();
+    if h.is_null() {
+        return false;
+    }
+    unsafe { DestroyWindow(h) != 0 }
+}
+
+pub fn hide() {
+    with(|s| unsafe {
+        if s.visible {
+            s.visible = false;
+            s.hide()
+        }
+    });
+}
+pub fn open(page: i32) {
+    with(|s| unsafe {
+        if s.h.is_null() {
+            return;
+        }
+        if matches!(page, BACK | POWER) {
+            s.activate(page, 0, NIL);
+            return;
+        }
+        if !s.visible {
+            s.visible = true;
+            s.devices();
+            devices::demand(1, true);
+        }
+        s.navigate(page);
+    });
+}
+#[derive(Default)]
+pub struct View {
+    pub title: String,
+    pub current: i32,
+    pub nav: Vec<i32>,
+    pub footer: Vec<i32>,
+    pub back: bool,
+    pub power: bool,
+}
+pub fn view() -> View {
+    with(|s| View {
+        title: s.title(),
+        current: match s.page {
+            AUDIO_LIST | MEDIA_LIST => AUDIO,
+            RESET => HOME,
+            x => x,
+        },
+        nav: s.modules.iter().filter(|m| m.mode == 1).map(|m| m.id).collect(),
+        footer: s.modules.iter().filter(|m| m.mode == 2).map(|m| m.id).collect(),
+        back: s.can_back(),
+        power: s.power,
+    })
+    .unwrap_or_default()
+}
+pub fn commands(height: i32) -> Vec<composition::Draw> {
+    with(|s| unsafe {
+        if s.height != height {
+            s.layout(height)
+        }
+        composition::collect(|| s.draw())
+    })
+    .unwrap_or_default()
+}
+pub fn video_active() -> bool {
+    video::pinned()
+}
+pub fn video_drop(files: Vec<String>) {
+    if video_active() {
+        video::add_files(OWNER.get(), files)
+    }
+}
+pub fn editing() -> bool {
+    with(|s| s.edit != 0 || s.page == SHOT && shot::editing() || s.page == CLIP && s.clipboard.searching || s.page == VIDEO && video::editing()).unwrap_or_default()
+}
+pub enum Input {
+    Move,
+    Down(i32, i32, f32),
+    Up,
+    Wheel(i32),
+    Key(u16),
+    Character(char),
+}
+pub fn input(action: Input, x: i32, y: i32) {
+    let h = OWNER.get();
+    if h.is_null() {
+        return;
+    }
+    let Some((msg, w, l)) = with(|s| unsafe {
+        if !s.visible {
+            return None;
+        }
+        let (msg, w) = match action {
+            Input::Move if s.hover.x == x && s.hover.y == y => return None,
+            Input::Move => (WM_MOUSEMOVE, 0),
+            Input::Down(left, top, scale) => {
+                s.scale = (scale * 96.).round() as u32;
+                SetWindowPos(h, null_mut(), left, top, s.px(880), s.px(s.height), SWP_NOZORDER | SWP_NOACTIVATE);
+                (WM_LBUTTONDOWN, 1)
+            }
+            Input::Up => (WM_LBUTTONUP, 0),
+            Input::Wheel(delta) => (WM_MOUSEWHEEL, (delta as u16 as usize) << 16),
+            Input::Key(k) => (WM_KEYDOWN, k as usize),
+            Input::Character(c) => (WM_CHAR, c as usize),
+        };
+        let px = |v: i32| (v * s.scale.max(1) as i32 + 95).div_euclid(96) as u16 as isize;
+        Some((msg, w, px(x) | (px(y) << 16)))
+    })
+    .flatten() else {
+        return;
+    };
+    unsafe {
+        SendMessageW(h, msg, w, l);
+    }
 }

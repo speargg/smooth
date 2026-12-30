@@ -19,40 +19,11 @@ mod app;
 /// # Safety
 /// The instance, icon and callback must remain valid until window destruction.
 pub unsafe extern "C" fn winutil_window(instance: HINSTANCE, proc: WNDPROC, icon: HICON, width: i32) -> HWND {
-    let class = WNDCLASSW { lpfnWndProc: proc, hInstance: instance, hCursor: LoadCursorW(null_mut(), IDC_ARROW), hIcon: icon, lpszClassName: w!("WinUtil.Popup"), ..Default::default() };
+    let class = WNDCLASSW { lpfnWndProc: proc, hInstance: instance, hCursor: LoadCursorW(null_mut(), IDC_ARROW), hIcon: icon, lpszClassName: w!("Smooth.ModuleEvents"), ..Default::default() };
     if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
         return null_mut();
     }
-    CreateWindowExW(
-        WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP,
-        class.lpszClassName,
-        w!("WinUtil"),
-        WS_POPUP,
-        CW_USEDEFAULT,
-        CW_USEDEFAULT,
-        width,
-        480,
-        null_mut(),
-        null_mut(),
-        instance,
-        null(),
-    )
-}
-
-unsafe fn dispatch() -> i32 {
-    let mut msg = MSG::default();
-    let result = loop {
-        match GetMessageW(&mut msg, null_mut(), 0, 0) {
-            -1 => break 1,
-            0 => break msg.wParam as i32,
-            _ => {
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
-        }
-    };
-    history::shutdown();
-    result
+    CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, class.lpszClassName, w!("WinUtil"), WS_POPUP, CW_USEDEFAULT, CW_USEDEFAULT, width, 480, null_mut(), null_mut(), instance, null())
 }
 
 #[no_mangle]
@@ -77,7 +48,6 @@ mod settings;
 mod shortcut;
 mod shot;
 mod shot_ui;
-mod theme;
 
 mod support;
 pub struct ModuleInfo {
@@ -106,4 +76,9 @@ fn pin_targets_are_unique() {
         assert_eq!(modules().iter().filter(|n| n.id == m.id).count(), 1);
     }
 }
-pub use app::{command, open, start, stop, Battery, Event};
+pub use app::{command, restart, start, stop, Battery, Event};
+
+pub use flyout::{commands, editing, hide, input, open, preview_page, video_active, video_drop, view, Input, View, BACK, MODULES, POWER};
+
+pub use render::composition::Draw;
+pub use windows_sys::Win32::Foundation::RECT as Bounds;

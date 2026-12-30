@@ -67,12 +67,16 @@ jobs:
         with:
           name: smooth-x64
           path: target/release/smooth.exe
-      - name: Check both settings panels
+      - name: Check the shared settings sheet and module layouts
         shell: bash
         run: |
           target/release/smooth.exe --render settings-general general.png
           target/release/smooth.exe --render settings-general general-light.png light pl
           target/release/smooth.exe --render settings-islands islands.png de
+          target/release/smooth.exe --render settings-pins pins.png
+          target/release/smooth.exe --render settings-winutil winutil.png
+          target/release/smooth.exe --render settings-lighting lighting.png light pl
+          target/release/smooth.exe --render settings-find-led search.png
           MSYS2_ARG_CONV_EXCL="*" target/release/smooth.exe /ui-preview
       - uses: actions/upload-artifact@v4
         with:

@@ -318,11 +318,7 @@ pub fn click(h: HWND, id: i32, delta: i32) {
         panel::modal(h, true);
         let chosen = cpu::browse(h);
         panel::modal(h, false);
-        if unsafe { IsWindowVisible(h) } != 0 {
-            unsafe {
-                SetForegroundWindow(h);
-                SetFocus(h);
-            }
+        {
             if let Some((name, path)) = chosen {
                 with(|u, c| u.select(c, h, &name, &path))
             }

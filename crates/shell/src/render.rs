@@ -504,6 +504,19 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
+            Some(("settings", "winutil" | "lighting" | "find-led")) => {
+                let id = if name.ends_with("lighting") { 4 } else { 0 };
+                winutil::preview_page(id);
+                if name.ends_with("find-led") {
+                    st.drafts.insert(Field::Find, TextBox::new("LED"));
+                    st.field = Some(Field::Find);
+                }
+                What::Settings(Page::WinUtil(id))
+            }
+            Some(("settings", "pins")) => {
+                st.cfg.bar.put(Island::WinUtil, Some(smooth_core::config::Zone::Right));
+                What::Settings(Page::Islands)
+            }
             Some(("settings", "pill")) => {
                 (st.cfg.pill.at_rest, st.cfg.pill.words) = (AtRest::Words, "Back at two".into());
                 st.bright = Some(70);

@@ -7,8 +7,6 @@ const PAGES: &[(i32, &str)] = &[
     (CLIP, "clipboard"),
     (VIDEO, "video-shrink"),
     (VIDEO, "video-shrink-queue-dark"),
-    (LOOK, "appearance"),
-    (LOOK, "appearance-dark"),
     (MIXER, "mixer-dark"),
     (APPS, "apps"),
     (APPS, "profile"),
@@ -69,30 +67,6 @@ unsafe fn fixtures(h: HWND, ini: Vec<u16>) -> Shell {
 }
 
 unsafe fn check_home(s: &mut Shell) -> bool {
-    let original = s.modules;
-    for mode in [0, 2] {
-        for m in &mut s.modules {
-            m.mode = mode
-        }
-        for power in [true, false] {
-            s.power = power;
-            s.layout(1600);
-            let icons: Vec<_> = s.fixed.items.iter().filter(|v| v.id >= OVER + 100 && v.style == Style::Icon).collect();
-            if icons.len() != if mode == 0 { 0 } else { s.modules.len() }
-                || s.body.items.iter().any(|v| v.id >= 1000)
-                || s.body.items.iter().any(|v| v.text == "Updates")
-                || ![SMOOTH, WINUTIL].iter().all(|id| s.fixed.items.iter().any(|v| v.id == *id))
-                || s.fixed.items.iter().any(|v| v.id == POWER) != power
-                || s.fixed.items.iter().any(|v| v.id == POWER && v.r.left < 216)
-                || icons.iter().any(|v| v.r.left < 12 || v.r.right > 204)
-                || icons.windows(2).any(|p| p[0].r.right > p[1].r.left)
-            {
-                return false;
-            }
-        }
-    }
-    s.modules = original;
-    s.power = true;
     let original = s.devices.clone();
     for count in 1..=6 {
         s.devices.resize(count, original[0].clone());
@@ -163,26 +137,15 @@ unsafe fn render_page(s: &mut Shell, page: i32, name: &str) -> bool {
         }
         _ => {}
     }
-    s.look.theme = if name.ends_with("-dark") { 0 } else { 1 };
-    wu_theme(s.h, name.ends_with("-dark"));
     s.layout(1600);
-    if !valid_layout(s) {
-        return false;
-    }
-    let (w, h) = (s.px(880), s.px(s.height));
-    let mut client = RECT::default();
-    if SetWindowPos(s.h, null_mut(), 0, 0, w, h, SWP_NOZORDER | SWP_NOACTIVATE) == 0 || GetClientRect(s.h, &mut client) == 0 || client.right != w || client.bottom != h {
-        return false;
-    }
-    let dc = GetDC(s.h);
-    if dc.is_null() {
-        return false;
-    }
-    let ok = s.paint(dc, Some(&format!("ui-previews/{name}.bmp")));
-    ReleaseDC(s.h, dc);
-    ok
+    valid_layout(s)
 }
-
+pub fn preview_page(page: i32) {
+    let mut s = unsafe { fixtures(null_mut(), wide(&std::env::temp_dir().join(format!("smooth-preview-{}.ini", std::process::id())).to_string_lossy())) };
+    s.page = page;
+    unsafe { s.layout(620) }
+    UI.set(s);
+}
 pub unsafe fn preview() -> bool {
     use std::fs;
     let temp = std::env::temp_dir().join(format!("WinUtil-preview-{}", std::process::id()));
@@ -202,7 +165,6 @@ pub unsafe fn preview() -> bool {
             }
         }
         wu_mix_close(h);
-        wu_free(3);
         DestroyWindow(h);
     }
     fs::remove_dir(temp).is_ok() && ok
@@ -212,35 +174,4 @@ pub unsafe fn preview() -> bool {
 #[ignore = "renders the complete UI preview gallery"]
 fn render_gallery() {
     unsafe { assert!(preview()) }
-}
-
-#[test]
-#[ignore = "uses Windows Composition and DirectWrite"]
-fn live_appearance() {
-    unsafe {
-        let _apartment = support::Apartment::enter(false);
-        let h =
-            CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW, w!("STATIC"), w!("WinUtil Look Test"), WS_POPUP, 0, 0, 964, 704, null_mut(), null_mut(), GetModuleHandleW(null()), null());
-        assert!(!h.is_null());
-        let mut s = Shell { h, page: LOOK, scale: 96, hover: NIL, ..Default::default() };
-        wu_theme(h, false);
-        let pad = composition::set_padding(42);
-        if pad > 0 {
-            for id in [10, 20, 30, 44, 21, 11, 22, 12, 70, 61] {
-                s.layout(620);
-                s.scroll = if id >= 60 { s.max_scroll } else { 0 };
-                s.layout(620);
-                let r = s.body.items.iter().find(|i| i.id == id).unwrap().r;
-                s.hover = POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
-                assert!(inside(s.clip, s.hover));
-                s.set_look(id, 47);
-                s.layout(620);
-                assert!(s.paint(null_mut(), None));
-            }
-            KillTimer(h, 6);
-        }
-        composition::set_padding(0);
-        wu_free(3);
-        DestroyWindow(h);
-    }
 }

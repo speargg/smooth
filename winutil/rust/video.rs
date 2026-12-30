@@ -919,3 +919,10 @@ fn explorer_drop_preserves_unicode_paths_and_order() {
     });
     fixture(false);
 }
+pub(super) fn editing() -> bool {
+    PAGE.with_borrow(|p| p.edit.is_some())
+}
+pub(super) fn add_files(h: HWND, files: Vec<String>) {
+    PAGE.with_borrow_mut(|p| p.add(h, files.into_iter().map(PathBuf::from).collect()));
+    panel::refresh(h, true);
+}

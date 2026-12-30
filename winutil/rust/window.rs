@@ -1,35 +1,18 @@
 use super::*;
-use windows_sys::Win32::{Devices::HumanInterfaceDevice::GUID_DEVINTERFACE_HID, Graphics::Dwm::*, System::SystemInformation::GetTickCount64};
-unsafe extern "system" fn outside(code: i32, w: usize, l: isize) -> isize {
-    if code >= 0 && matches!(w as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN) && !video::pinned() && !panel::MODAL.get() && !shot::selection_active() {
-        let h = OWNER.get();
-        let mut r = RECT::default();
-        if GetWindowRect(h, &mut r) != 0 {
-            let pad = composition::padding();
-            InflateRect(&mut r, -pad, -pad);
-            if !inside(r, (*(l as *const MSLLHOOKSTRUCT)).pt) {
-                PostMessageW(h, panel::HIDE, 0, 0);
-            }
-        }
-    }
-    CallNextHookEx(null_mut(), code, w, l)
-}
+use windows_sys::Win32::Devices::HumanInterfaceDevice::GUID_DEVINTERFACE_HID;
 thread_local! {static LEVEL:RefCell<Option<(String,i32)>>=const{RefCell::new(None)};}
 unsafe extern "C" fn level(name: *const u16, value: i32) {
     LEVEL.replace(Some((read(name), value)));
 }
 unsafe extern "C" fn active() -> bool {
-    with(|s| s.page == MOUSE && IsWindowVisible(s.h) != 0).unwrap_or(false)
+    with(|s| s.page == MOUSE && s.visible).unwrap_or(false)
 }
 impl Shell {
     unsafe fn create(&mut self, h: HWND) {
         self.h = h;
+        self.scale = 96;
         OWNER.set(h);
         history::init(h);
-        wu_theme(h, false);
-        // The compositor owns the 28 DIP clip and rim.
-        let rounded = DWMWCP_DONOTROUND;
-        DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE as _, (&rounded as *const i32).cast(), 4);
         self.load();
         if !self.bind() {
             let menu = self.prefs.menu_hotkey_enabled;
@@ -76,9 +59,7 @@ impl Shell {
         display::ShutdownDisplayBrightnessWorker();
         monitor::command(h, 7, 0, 0);
         devices::winutil_monitor_stop();
-        wu_free(3);
         OWNER.set(null_mut());
-        PostQuitMessage(0);
     }
     pub(super) fn px(&self, n: i32) -> i32 {
         (n * self.scale as i32 + 48) / 96
@@ -87,74 +68,42 @@ impl Shell {
         n * 96 / self.scale.max(1) as i32
     }
     unsafe fn redraw(&self) {
-        InvalidateRect(self.h, null(), 0);
+        if self.visible {
+            app::send(Event::Refresh)
+        }
     }
     pub(super) unsafe fn rebuild(&mut self) {
-        let h = self.h;
-        let mut pt = POINT::default();
-        GetCursorPos(&mut pt);
-        let monitor = if IsWindowVisible(h) != 0 { MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST) } else { MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST) };
-        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as _, ..Default::default() };
-        GetMonitorInfoW(monitor, &mut info);
-        let r = info.rcWork;
-        for _ in 0..2 {
-            let dpi = GetDpiForWindow(h).max(96);
-            let fit = ((r.right - r.left) * 96 / 904).max(1) as u32;
-            self.scale = dpi.min(fit);
-            self.layout(self.dip(r.bottom - r.top) - 24);
-            let pad = composition::set_padding(self.px(42));
-            let width = self.px(880) + 2 * pad;
-            let height = self.px(self.height) + 2 * pad;
-            SetWindowPos(h, HWND_TOPMOST, r.left + (r.right - r.left - width) / 2, r.top + (r.bottom - r.top - height) / 2, width, height, SWP_NOACTIVATE);
-            if dpi == GetDpiForWindow(h) {
-                break;
-            }
-        }
+        self.layout(if self.height > 0 { self.height } else { 620 });
         self.redraw()
     }
     pub(super) unsafe fn hide(&mut self) {
-        if !self.hook.is_null() {
-            UnhookWindowsHookEx(self.hook);
-            self.hook = null_mut()
+        if self.visible {
+            app::send(Event::Closed)
         }
+        self.visible = false;
         self.commit_step();
         self.end_drag(false);
         self.leave();
         devices::demand(1, false);
-        ShowWindow(self.h, SW_HIDE);
         self.body = Panel::default();
-        self.fixed = Panel::default();
         self.page = HOME;
         self.focus = 0;
-        wu_free(1);
     }
     unsafe fn show(&mut self, page: i32, keyboard: bool) {
-        if IsWindowVisible(self.h) != 0 && self.page == page {
+        if self.visible && self.page == page {
             self.hide();
             return;
         }
         self.keyboard = keyboard;
-        self.devices();
-        devices::demand(1, true);
-        self.navigate(page);
-        self.opened = GetTickCount64();
-        ShowWindow(self.h, SW_SHOW);
-        SetForegroundWindow(self.h);
-        SetFocus(self.h);
-        if self.hook.is_null() {
-            self.hook = SetWindowsHookExW(WH_MOUSE_LL, Some(outside), GetModuleHandleW(null()), 0)
-        }
-        if keyboard {
-            self.next(false)
-        }
+        app::send(Event::Open(page));
     }
     unsafe fn update(&mut self) {
-        if IsWindowVisible(self.h) != 0 {
+        if self.visible {
             self.rebuild()
         }
     }
     unsafe fn next(&mut self, reverse: bool) {
-        let controls: Vec<_> = self.body.items.iter().chain(&self.fixed.items).filter(|i| i.id > 0).collect();
+        let controls: Vec<_> = self.body.items.iter().filter(|i| i.id > 0).collect();
         let n = controls.len();
         if n == 0 {
             return;
@@ -206,24 +155,6 @@ impl Shell {
             self.rebuild();
             return;
         }
-        if let Some(input) = &mut self.font_edit {
-            match k {
-                VK_ESCAPE => self.font_edit = None,
-                VK_RETURN => self.finish_font(),
-                VK_TAB => {
-                    self.finish_font();
-                    self.next(GetKeyState(VK_SHIFT as _) < 0);
-                    return;
-                }
-                VK_BACK => {
-                    input.pop();
-                }
-                VK_DELETE => input.clear(),
-                _ => return,
-            }
-            self.rebuild();
-            return;
-        }
         if self.edit == 5 {
             match k {
                 VK_ESCAPE => self.edit = 0,
@@ -247,7 +178,7 @@ impl Shell {
                     VK_RIGHT => 1,
                     _ => 0,
                 };
-                let Some(i) = self.body.items.iter().chain(&self.fixed.items).find(|v| v.id == self.focus && v.id > 0) else {
+                let Some(i) = self.body.items.iter().find(|v| v.id == self.focus && v.id > 0) else {
                     self.next(false);
                     return;
                 };
@@ -291,21 +222,23 @@ impl Shell {
         }
     }
     unsafe fn pointer(&mut self, msg: u32, pt: POINT) {
+        let previous = self.hover;
         self.keyboard = false;
         self.hover = pt;
         if msg == WM_MOUSEMOVE {
-            let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as _, dwFlags: TME_LEAVE, hwndTrack: self.h, dwHoverTime: 0 };
-            TrackMouseEvent(&mut track);
             if self.move_mod.is_some() {
                 self.reorder(pt.y);
                 return;
             }
             if self.drag == 0 {
-                self.redraw();
+                let hovered = |p| self.body.items.iter().position(|i| i.id > 0 && inside(self.clip, p) && inside(i.r, p));
+                if hovered(previous) != hovered(pt) {
+                    self.redraw();
+                }
                 return;
             }
         }
-        let hit = self.fixed.items.iter().chain(self.body.items.iter().filter(|_| inside(self.clip, pt))).find(|v| v.id > 0 && inside(v.r, pt));
+        let hit = self.body.items.iter().filter(|_| inside(self.clip, pt)).find(|v| v.id > 0 && inside(v.r, pt));
         let item = if self.drag != 0 { self.body.items.iter().find(|i| i.id == self.drag) } else { hit };
         if let Some(i) = item {
             self.focus = i.id;
@@ -384,7 +317,7 @@ impl Shell {
                 }
             }
             history::OPEN => {
-                if self.page != CLIP || IsWindowVisible(h) == 0 {
+                if self.page != CLIP || !self.visible {
                     self.show(CLIP, false)
                 }
             }
@@ -406,10 +339,6 @@ impl Shell {
                 }
             }
             _ => match m - WM_APP {
-                221 => {
-                    self.show(w as i32, false);
-                    return;
-                }
                 2 => self.devices(),
                 20 if matches!(self.edit, 2 | 3) => {
                     audio::wu_audio_capture(null_mut());
@@ -457,8 +386,7 @@ impl Shell {
                     return;
                 }
                 213 => {
-                    RESTART.set(true);
-                    PostMessageW(h, WM_CLOSE, 0, 0);
+                    app::send(Event::Restart);
                     return;
                 }
                 _ => return,
@@ -471,7 +399,7 @@ impl Shell {
             return None;
         }
 
-        let pt = POINT { x: self.dip(l as i16 as i32 - composition::padding()), y: self.dip((l >> 16) as i16 as i32 - composition::padding()) };
+        let pt = POINT { x: self.dip(l as i16 as i32), y: self.dip((l >> 16) as i16 as i32) };
         let mouse = wu_mouse_input(msg, w, l, pt, self.page == MOUSE, level);
         if let Some((name, v)) = LEVEL.take() {
             if let Some(b) = self.brightness.iter_mut().find(|b| b.device == name) {
@@ -501,25 +429,8 @@ impl Shell {
             }
         }
         match msg {
-            WM_NCHITTEST if composition::padding() > 0 => {
-                let mut p = POINT { x: l as i16 as i32, y: (l >> 16) as i16 as i32 };
-                ScreenToClient(h, &mut p);
-                let pad = composition::padding();
-                let mut bounds = RECT::default();
-                GetClientRect(h, &mut bounds);
-                InflateRect(&mut bounds, -pad, -pad);
-                return Some(if inside(bounds, p) { HTCLIENT as isize } else { HTTRANSPARENT as isize });
-            }
             WM_CREATE => self.create(h),
             WM_DESTROY => self.destroy(),
-            WM_PAINT => {
-                let mut ps = PAINTSTRUCT::default();
-                let dc = BeginPaint(h, &mut ps);
-                self.paint(dc, None);
-                EndPaint(h, &ps);
-            }
-            WM_ERASEBKGND => return Some(1),
-            WM_ACTIVATEAPP | WM_ACTIVATE if self.page != VIDEO && w as u16 == 0 && IsWindowVisible(h) != 0 && !panel::MODAL.get() && !shot::selection_active() => self.hide(),
             WM_TIMER => self.timer(w),
             WM_LBUTTONDOWN | WM_MOUSEMOVE => self.pointer(msg, pt),
             WM_LBUTTONUP | WM_CAPTURECHANGED | WM_CANCELMODE => {
@@ -544,15 +455,6 @@ impl Shell {
                     if self.clipboard.query.chars().count() < 256 {
                         self.clipboard.query.push(c);
                         self.scroll = 0;
-                        self.rebuild();
-                    }
-                }
-            }
-            WM_CHAR if self.font_edit.is_some() => {
-                if let Some(c) = char::from_u32(w as u32).filter(|c| !c.is_control()) {
-                    let s = self.font_edit.as_mut().unwrap();
-                    if s.chars().count() < 64 {
-                        s.push(c);
                         self.rebuild();
                     }
                 }
@@ -595,15 +497,13 @@ impl Shell {
                 return Some(1);
             }
             WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_THEMECHANGED | WM_SYSCOLORCHANGE | WM_DPICHANGED => {
-                composition::reset_style();
-                wu_theme(h, false);
                 if msg == WM_DISPLAYCHANGE {
                     wu_mouse(h, self.ini.as_ptr(), (self.page == MOUSE) as _, 0);
                     self.brightness.clear();
                     if self.page == DISPLAY {
                         monitor::command(h, 0, 0, 0)
                     }
-                    if IsWindowVisible(h) != 0 {
+                    if self.visible {
                         self.fetch()
                     }
                 }

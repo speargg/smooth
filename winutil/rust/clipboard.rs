@@ -295,7 +295,7 @@ fn inline_history_detail() {
     }
     assert!(s.clipboard.has_detail() && s.clipboard.image.is_some());
     assert_eq!(s.clipboard.previous, 30);
-    assert!(s.fixed.items.iter().any(|i| i.id == BACK));
+    assert!(s.can_back());
     assert!(s.body.items.iter().any(|i| i.id == 6));
     assert!(s.clipboard.close_detail());
     std::fs::remove_file(&s.clipboard.rows[0].0.path).unwrap();
