@@ -19,10 +19,8 @@ const CUSTOM: i32 = 6;
 const CPU0: i32 = 7;
 const SMT: i32 = 8;
 const EXPAND: i32 = 9;
-const CPU_DOWN: i32 = 10;
-const CPU_UP: i32 = 11;
-const GPU_DOWN: i32 = 12;
-const GPU_UP: i32 = 13;
+const CPU_PRIORITY: i32 = 10;
+const GPU_PRIORITY: i32 = 12;
 const AUTO: i32 = 14;
 const APPLY: i32 = 15;
 const SAVE: i32 = 16;
@@ -206,23 +204,35 @@ pub fn title() -> String {
     })
 }
 fn row(p: &mut Panel, id: i32, title: &str, path: &str) {
-    let y = p.y;
-    p.add(rect(18, y, 342, y + 53), id, Style::Button, "", false);
-    p.add(rect(30, y + 1, 313, y + 28), 0, Style::Text, title, false);
-    p.add(rect(29, y + 27, 315, y + 51), 0, Style::Hint, path, false);
-    p.add(rect(312, y, 340, y + 52), 0, Style::Icon, "\u{e76c}", false);
-    p.gap(58)
+    let title = cpu::label(title);
+    let name = title.strip_suffix(".exe").unwrap_or(title);
+    p.add(rect(18, p.y, 342, p.y + 62), id, Style::Program, name, false);
+    p.items.last_mut().unwrap().value = path.into();
+    p.gap(68)
 }
-fn priority(p: &mut Panel, name: &str, level: i32, down: i32) {
-    let y = p.y;
-    p.add(rect(24, y, 78, y + 37), 0, Style::Text, name, false);
-    p.add(rect(84, y, 212, y + 37), 0, Style::Hint, cpu::priority(level), false);
-    p.add(rect(224, y, 280, y + 37), down, Style::Button, "−", false);
-    p.add(rect(286, y, 342, y + 37), down + 1, Style::Button, "+", false);
-    p.gap(42)
+fn priority(p: &mut Panel, name: &str, level: i32, id: i32) {
+    p.value(id, name, format!("{}  ⌄", cpu::priority(level)));
+}
+pub(crate) fn select_priority(id: i32, index: usize) {
+    if index > 5 {
+        return;
+    }
+    with(|u, c| {
+        if u.page != Page::Detail {
+            return;
+        }
+        let value = index as i32 - 1;
+        match id {
+            CPU_PRIORITY => c.selected.cpu = value,
+            GPU_PRIORITY => c.selected.gpu = value,
+            _ => return,
+        }
+        c.status.clear();
+    });
 }
 fn detail(p: &mut Panel, c: &Cpu, u: &Ui) {
     let r = &c.selected;
+    row(p, 0, &r.name, &r.path);
     let ready = u.available && u.worker.is_none();
     let y = p.y;
     let limit = if u.worker.is_some() {
@@ -250,14 +260,14 @@ fn detail(p: &mut Panel, c: &Cpu, u: &Ui) {
         for i in 0..n {
             let x = 18 + i % 8 * 41;
             let y = p.y + i / 8 * 37;
-            p.add(rect(x, y, x + 37, y + 33), CORE + i, Style::Button, i, r.mask & (1 << i) != 0)
+            p.add(rect(x, y, x + 37, y + 33), CORE + i, Style::Core, i, r.mask & (1 << i) != 0)
         }
         p.gap(((n + 7) / 8) * 37 + 5)
     }
     p.gap(6);
     p.section("Process priority");
-    priority(p, "CPU", r.cpu, CPU_DOWN);
-    priority(p, "GPU", r.gpu, GPU_DOWN);
+    priority(p, "CPU priority", r.cpu, CPU_PRIORITY);
+    priority(p, "GPU priority", r.gpu, GPU_PRIORITY);
     p.toggle(AUTO, "Apply when app starts", r.auto);
     if !c.status.is_empty() {
         p.hint(&c.status)
@@ -308,7 +318,7 @@ pub fn build(p: &mut Panel) {
     })
 }
 pub fn adjustable(id: i32) -> bool {
-    matches!(id, RATE | CPU_DOWN | CPU_UP | GPU_DOWN | GPU_UP)
+    matches!(id, RATE | CPU_PRIORITY | GPU_PRIORITY)
 }
 pub fn click(h: HWND, id: i32, delta: i32) {
     if delta != 0 && !adjustable(id) {
@@ -359,16 +369,14 @@ pub fn click(h: HWND, id: i32, delta: i32) {
             CPU0 => c.toggle(0),
             SMT => c.toggle_smt(),
             EXPAND => u.expanded = !u.expanded,
-            CPU_DOWN | CPU_UP | GPU_DOWN | GPU_UP => {
-                let v = if id < GPU_DOWN { &mut c.selected.cpu } else { &mut c.selected.gpu };
-                let step = if delta != 0 {
-                    delta
-                } else if id % 2 == 0 {
-                    -1
-                } else {
-                    1
-                };
-                *v = (*v + step).clamp(-1, 4);
+            CPU_PRIORITY | GPU_PRIORITY => {
+                let v = if id < GPU_PRIORITY { &mut c.selected.cpu } else { &mut c.selected.gpu };
+                if delta == 0 {
+                    let options = (-1..=4).map(|i| cpu::priority(i).to_owned()).collect();
+                    app::send(Event::Choices(crate::flyout::APPS, id, options, (*v + 1) as usize));
+                    return;
+                }
+                *v = (*v + delta).clamp(-1, 4);
                 c.status.clear();
             }
             AUTO => c.selected.auto = !c.selected.auto,
@@ -490,15 +498,21 @@ pub fn fixture(name: &str) {
         u.available = true;
         u.enabled = true;
         u.limit = 141;
+        u.expanded = name == "profile";
         u.message.clear();
         u.apps = ["Browser", "Discord", "ExampleGame", "Music", "Notes", "Terminal"].iter().map(|s| (format!("{s}.exe"), format!("C:\\Apps\\{s}.exe"))).collect()
     })
 }
 #[test]
 fn editor() {
-    assert!(adjustable(RATE) && adjustable(GPU_DOWN));
+    assert!(adjustable(RATE) && adjustable(GPU_PRIORITY));
     assert!(!adjustable(REMOVE) && !adjustable(SAVE));
     fixture("profile");
+    select_priority(CPU_PRIORITY, 5);
+    select_priority(GPU_PRIORITY, 2);
+    with(|_, c| assert_eq!((c.selected.cpu, c.selected.gpu), (4, 1)));
+    select_priority(CPU_PRIORITY, 0);
+    with(|_, c| assert_eq!(c.selected.cpu, -1));
     click(null_mut(), AUTO, -1);
     with(|_, c| assert!(c.selected.auto));
     for name in ["apps", "profile", "processes"] {

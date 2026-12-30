@@ -164,7 +164,7 @@ unsafe fn confirm(h: HWND, prompt: &str) -> bool {
 }
 
 impl Shell {
-    pub(super) unsafe fn clipboard_action(&mut self, id: i32, pos: POINT) {
+    pub(super) unsafe fn clipboard_action(&mut self, id: i32, _pos: POINT) {
         let page = &mut self.clipboard;
         let h = self.h;
         page.searching = id == 2;
@@ -183,18 +183,14 @@ impl Shell {
             2 => {}
             3 => {
                 let options = TYPES.map(String::from);
-                if let Some(i) = actions::choose(h, &options, page.kind as _, pos) {
-                    page.kind = i as _;
-                }
+                actions::choose(CLIP, id, options.to_vec(), page.kind as _);
             }
             4 => {
                 let mut days = vec![String::from("All dates")];
                 days.extend(page.rows.iter().map(|(i, _)| i.date[..10].to_string()));
                 days.dedup();
                 let index = days.iter().position(|d| d == &page.day).unwrap_or(0);
-                if let Some(j) = actions::choose(h, &days, index, pos) {
-                    page.day = if j == 0 { String::new() } else { days[j].clone() };
-                }
+                actions::choose(CLIP, id, days, index);
             }
             5 => {
                 if !confirm(h, "Delete all stored entries, including hidden results?") {
@@ -216,6 +212,7 @@ impl Shell {
                     page.close_detail();
                     page.reload();
                     self.scroll = page.previous;
+                    self.requested = Some(self.scroll);
                     self.focus = 0;
                 }
                 return;
@@ -239,7 +236,7 @@ impl Shell {
             }
             _ => return,
         }
-        self.scroll = 0;
+        self.request_scroll(0);
     }
 }
 
@@ -300,4 +297,14 @@ fn inline_history_detail() {
     assert!(s.clipboard.close_detail());
     std::fs::remove_file(&s.clipboard.rows[0].0.path).unwrap();
     std::fs::remove_dir(root).unwrap();
+}
+
+impl Page {
+    pub(super) fn select(&mut self, id: i32, index: usize, item: &str) {
+        match id {
+            3 if index < TYPES.len() => self.kind = index as _,
+            4 => self.day = if index == 0 { String::new() } else { item.into() },
+            _ => {}
+        }
+    }
 }

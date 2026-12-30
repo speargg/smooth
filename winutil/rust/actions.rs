@@ -1,17 +1,8 @@
 use super::*;
-pub(super) unsafe fn choose(h: HWND, options: &[String], index: usize, point: POINT) -> Option<usize> {
-    let menu = CreatePopupMenu();
-    if menu.is_null() {
-        return None;
+pub(super) fn choose(page: i32, id: i32, options: Vec<String>, index: usize) {
+    if !options.is_empty() {
+        app::send(Event::Choices(page, id, options, index))
     }
-    for (i, s) in options.iter().enumerate() {
-        AppendMenuW(menu, if i == index { MF_CHECKED } else { 0 }, i + 1, wide(&s.replace('&', "&&")).as_ptr());
-    }
-    panel::modal(h, true);
-    let n = TrackPopupMenu(menu, TPM_NONOTIFY | TPM_RETURNCMD, point.x, point.y, 0, h, null());
-    DestroyMenu(menu);
-    panel::modal(h, false);
-    (n as usize).checked_sub(1)
 }
 impl Shell {
     pub(super) unsafe fn finish_chord(&mut self, accept: bool) {
@@ -103,7 +94,7 @@ impl Shell {
     unsafe fn choose_device(&mut self, id: i32) {
         if id >= 100 {
             self.device_menu = Some((id - 100) as usize);
-            self.scroll = 0;
+            self.request_scroll(0);
             self.focus = 0;
             return;
         }
@@ -119,13 +110,6 @@ impl Shell {
                 let Some(i) = self.device_menu else { return };
                 let Some(d) = self.devices.get(i) else { return };
                 match id {
-                    10 => {
-                        if let Some(n) = self.pins.iter().position(|v| *v == d.id) {
-                            self.pins.remove(n);
-                        } else {
-                            self.pins.push(d.id.clone());
-                        }
-                    }
                     11..=13 => {
                         battery::wu_devices_priority(wide(&d.id).as_ptr(), [0, -1, 1][(id - 11) as usize]);
                     }
@@ -148,8 +132,6 @@ impl Shell {
         self.prefs = Settings { led_apply_at_startup: true, opacity: 100, menu_hotkey_modifiers: 3, menu: [68, 0, 0], volume_step: 2, ..Default::default() };
         self.extra = Extra::default();
         self.volume = Volume { step: 2, ..Default::default() };
-        self.pins.clear();
-        self.main_display.clear();
         self.icons.fill(0);
         wu_modules(&mut self.modules, self.ini.as_ptr(), &mut self.power, false);
         self.bind();
@@ -196,51 +178,21 @@ impl Shell {
             return;
         }
         let h = self.h;
-        if id >= MOUSE_CONTROL {
-            let result = wu_mouse_click(h, pt, self.clip, self.keyboard);
-            if result == 2 {
-                self.focus = 0;
-                self.scroll = 0
-            }
-            if result == 4 {
-                PostMessageW(h, WM_APP + 219, 0, 0);
-            }
-        } else if id >= MIX {
+        if id >= MIX {
             wu_mix_activate(h, (id - MIX) as usize, value * 2);
         } else if id >= OVER {
             match id {
                 BACK => self.back(),
                 POWER => self.sleep(),
+                IMPORT | EXPORT if self.page == HOME => self.general(id - OVER),
                 _ if id >= OVER + 100 => self.navigate(id - OVER - 100),
                 _ => self.navigate(id - OVER),
             }
         } else {
-            let mut pos = POINT { x: self.px(pt.x), y: self.px(pt.y) };
-            ClientToScreen(h, &mut pos);
             match self.page {
-                HOME => match id {
-                    31 => {
-                        let indices: Vec<_> = self.brightness.iter().enumerate().filter(|(_, b)| b.value >= 0).map(|(i, _)| i).collect();
-                        if let Some(j) = indices.iter().position(|i| Some(*i) == self.primary(false)) {
-                            self.main_display = self.brightness[indices[(j + 1) % indices.len()]].device.clone();
-                            self.changed()
-                        } else {
-                            self.fetch()
-                        }
-                    }
-                    32 => {
-                        if let Some(i) = self.primary(false) {
-                            self.set_level(i, value)
-                        }
-                    }
-                    33 => self.fetch(),
-                    1..=9 => self.general(id),
-                    100.. => {
-                        self.navigate(DEVICES);
-                        self.choose_device(id)
-                    }
-                    _ => {}
-                },
+                HOME if id == 10 => self.navigate(MODULES),
+                HOME => self.general(id),
+                MOUSE => mouse_click(id),
                 DEVICES => self.choose_device(id),
                 DISPLAY => match id {
                     1 => monitor::command(h, if monitor::ui_status().1 { 4 } else { 3 }, 0, 0),
@@ -249,7 +201,12 @@ impl Shell {
                     10..=15 => {
                         let field = id - 10;
                         let (opts, i) = monitor::options(field);
-                        let selected = if value == 0 { choose(h, &opts, i, pos) } else { i.checked_add_signed(value as isize) };
+                        let selected = if value == 0 {
+                            choose(DISPLAY, id, opts, i);
+                            None
+                        } else {
+                            i.checked_add_signed(value as isize)
+                        };
                         if let Some(index) = selected {
                             monitor::command(h, 2, field, index)
                         }
@@ -268,7 +225,7 @@ impl Shell {
                     } else if id == 2 {
                         self.prefs.led_apply_at_startup ^= true;
                     } else if matches!(id, 3 | 4) {
-                        led::configure(h, id == 3);
+                        app::send(Event::Lighting(id == 3));
                     }
                     self.changed()
                 }
@@ -292,7 +249,7 @@ impl Shell {
                         self.navigate(AUDIO)
                     }
                 }
-                CLIP => self.clipboard_action(id, pos),
+                CLIP => self.clipboard_action(id, NIL),
                 RESET if id == 1 => self.reset(),
                 RESET => self.navigate(HOME),
                 MODULES => {

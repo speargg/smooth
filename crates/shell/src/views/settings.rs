@@ -72,7 +72,6 @@ pub fn draw(ui: &mut Ui, p: Page) {
     if let Some(t) = &tools {
         pages.push(Page::WinUtil(0));
         pages.extend(t.nav.iter().copied().map(Page::WinUtil));
-        pages.push(Page::WinUtil(winutil::MODULES));
         if !t.footer.is_empty() {
             let mut foot = nav.cut_bottom(36.);
             let w = (foot.w / t.footer.len() as f32).min(36.);
@@ -116,6 +115,10 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
     if let Some(t) = tools.filter(|_| !finding) {
+        if t.home {
+            ui.icon_button(head.cut_right(36.), '\u{e898}', "Export settings", Act::WinUtil(winutil::EXPORT));
+            ui.icon_button(head.cut_right(36.), '\u{e896}', "Import settings", Act::WinUtil(winutil::IMPORT));
+        }
         if t.back {
             ui.icon_button(head.cut_right(36.), g::BACK, tr("Back"), Act::WinUtil(winutil::BACK));
         }
@@ -125,7 +128,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
         let (_, name) = tool_label(t.current);
         let title = if winutil::modules().iter().any(|m| m.name == t.title) || t.title == "Home" { name } else { &t.title };
         ui.text(title, head, 20., 600, c.text);
-        super::tools::draw(ui);
+        a.cut_top(8.);
+        let height = winutil::content_height(ui.p.area().h.round() as i32);
+        ui.out.body = Some((a, height as f32));
         return;
     }
     ui.text(if finding { tr("Find a setting") } else { page(p).1 }, head, 20.0, 600, c.text);
@@ -139,6 +144,10 @@ pub fn draw(ui: &mut Ui, p: Page) {
 }
 
 pub fn body(ui: &mut Ui, p: Page) {
+    if matches!(p, Page::WinUtil(_)) && !finding(ui.st) {
+        super::tools::draw(ui);
+        return;
+    }
     let a = ui.p.area();
     fill(ui, a, false, p);
 }
@@ -194,7 +203,7 @@ const TOOLS: &[(i32, &str, &str)] = &[
     (0, "Menu shortcut", "skrót klawiszowy hotkey"),
     (0, "Import settings / Export settings", "backup kopia zapasowa reset to defaults"),
     (0, "M27Q X power", "shortcut wyłącz monitor"),
-    (1, "Pin to home", "move to top reset priority device icon przypnij"),
+    (1, "Device icon", "move to top reset priority ikona urządzenia"),
     (1, "Battery devices", "2.4 GHz usb bluetooth device icon urządzenia bateria baterie"),
     (1, "Low battery (15%)", "notifications niski poziom baterii"),
     (1, "Battery fully charged", "notifications powiadomienia naładowanie"),
@@ -214,7 +223,7 @@ const TOOLS: &[(i32, &str, &str)] = &[
     (6, "Upload to Imgur", "custom client ID"),
     (6, "Save folder", "output format JPG PNG zapis folder"),
     (6, "Screenshot", "capture region copy clipboard save hotkey zrzut ekranu"),
-    (12, "Mouse", "layout edges display apps cursor mysz kursor krawędzie"),
+    (12, "Keep cursor at the same height", "mouse alignment 27 32 display mysz kursor wysokość monitor"),
     (13, "Mixer", "audio volume sound mikser głośności"),
     (14, "Clipboard", "history copy paste schowek historia"),
     (15, "Remove sound", "mute wycisz usuń dźwięk"),
@@ -522,6 +531,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "winutil.modules",
             "winutil.devices",
             "winutil.rings_only",
+            "winutil.hide_logo",
+            "winutil.power_on_right_click",
             "status.devices",
             "status.keyboard",
             "status.keyboard_pill",
@@ -1006,7 +1017,10 @@ fn islands(l: &mut List) {
     }
     pill(l);
     if cfg.bar.zone(Island::WinUtil).is_some() {
+        l.section("WinUtil");
+        l.toggle("M27Q X power", "Right-click any pinned icon to turn the monitor off or on", cfg.winutil.power_on_right_click, |c| c.winutil.power_on_right_click ^= true);
         l.section(tr("Pin icons"));
+        l.toggle("WinUtil", "", !cfg.winutil.hide_logo, |c| c.winutil.hide_logo ^= true);
         for m in winutil::modules() {
             let id = m.id;
             l.switch(tr(&m.name), "", cfg.winutil.modules.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.modules, id))));

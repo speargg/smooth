@@ -82,3 +82,8 @@ pub use flyout::{commands, editing, hide, input, open, preview_page, video_activ
 
 pub use render::composition::Draw;
 pub use windows_sys::Win32::Foundation::RECT as Bounds;
+
+pub use flyout::{select, EXPORT, IMPORT};
+pub use led::configure as configure_lighting;
+
+pub use flyout::{content_height, scrolled, take_scroll};

@@ -342,6 +342,8 @@ pub struct Config {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WinUtil {
+    pub hide_logo: bool,
+    pub power_on_right_click: bool,
     pub default_menu: bool,
     pub modules: Vec<i32>,
     pub devices: Vec<String>,

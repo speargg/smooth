@@ -118,18 +118,39 @@ pub(crate) fn install() -> bool {
     }
     unsafe { sid().is_some_and(|user| register(&dir, user).is_ok()) }
 }
-pub(crate) fn configure(h: HWND, install: bool) {
+static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn configure(install: bool) {
+    use std::sync::atomic::Ordering;
+    if BUSY.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    if std::thread::Builder::new()
+        .name("Lighting access".into())
+        .spawn(move || {
+            let _apartment = crate::support::Apartment::enter(false);
+            request_access(install);
+            BUSY.store(false, Ordering::Release);
+        })
+        .is_err()
+    {
+        BUSY.store(false, Ordering::Release);
+        app::send(Event::Notice("Lighting".into(), "Could not start the access request.".into()));
+    }
+}
+// ShellExecuteEx itself can wait for UAC. Never call it on the compositor thread
+// or make the invisible module event window the owner of the consent dialog.
+fn request_access(install: bool) {
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     let Ok(exe) = std::env::current_exe() else { return };
     let file = wide(exe);
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as _,
         fMask: SEE_MASK_NOCLOSEPROCESS,
-        hwnd: h,
+        hwnd: null_mut(),
         lpVerb: w!("runas"),
         lpFile: file.as_ptr(),
         lpParameters: if install { w!("/install-led-task") } else { w!("/remove-led-task") },
-        nShow: SW_HIDE,
+        nShow: SW_SHOWNORMAL,
         ..Default::default()
     };
     if unsafe { ShellExecuteExW(&mut info) } == 0 || info.hProcess.is_null() {
@@ -137,7 +158,7 @@ pub(crate) fn configure(h: HWND, install: bool) {
         return;
     }
     let process = info.hProcess as usize;
-    std::thread::spawn(move || unsafe {
+    unsafe {
         let handle = Owned(process as HANDLE);
         let mut code = 1;
         let ok = WaitForSingleObject(handle.0, 60000) == WAIT_OBJECT_0 && GetExitCodeProcess(handle.0, &mut code) != 0 && code == 0;
@@ -147,7 +168,7 @@ pub(crate) fn configure(h: HWND, install: bool) {
             _ => "LED access removed.",
         };
         app::send(Event::Notice("Lighting".into(), message.into()));
-    });
+    }
 }
 pub(crate) fn remove() -> bool {
     unsafe {

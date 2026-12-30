@@ -33,10 +33,6 @@ fn split(p: &mut Panel, id: i32, a: &str, b: &str, second: bool) {
 fn key(b: Binding) -> String {
     audio::format_key(b.mods, b.key)
 }
-unsafe extern "C" fn mouse_item(ctx: *mut c_void, r: *const RECT, _: i32, label: *const u16) {
-    let p = &mut *(ctx as *mut Panel);
-    p.add(*r, MOUSE_CONTROL + p.items.len() as i32, Text, read(label), false)
-}
 unsafe extern "C" fn mixer_row(ctx: *mut c_void, r: *const Row) {
     (*(ctx as *mut Vec<Row>)).push(*r)
 }
@@ -53,36 +49,11 @@ impl Shell {
             id => name(id),
         }
     }
-    fn dashboard(&self, p: &mut Panel) {
-        let top = p.y;
-        p.add(rect(18, top, 245, top + 39), 0, Style::Heading, "Display brightness", false);
-        p.add(rect(263, top + 2, 342, top + 39), 31, Button, self.primary(false).map_or_else(|| "Display".to_string(), |i| format!("{} / {}", i + 1, self.brightness.len())), false);
-        p.gap(45);
-        if let Some(i) = self.primary(false) {
-            let b = &self.brightness[i];
-            p.slider(32, &b.label, b.value, 100)
-        } else {
-            p.value(33, "Brightness", if self.fetching { "Reading…" } else { "Unavailable" })
-        }
-        let pinned: Vec<_> = self.devices.iter().enumerate().filter(|(_, d)| self.pins.contains(&d.id)).collect();
-        for chunk in pinned.chunks(5) {
-            for (j, &(i, d)) in chunk.iter().enumerate() {
-                let width = 324 / chunk.len() as i32;
-                let x = 18 + width * j as i32;
-                p.add(rect(x, p.y, x + width - 2, p.y + 52), 100 + i as i32, Button, level(d), false);
-                p.items.last_mut().unwrap().value = device_icon(d, self.icons[i]).into();
-            }
-            p.gap(60)
-        }
-        p.gap(9);
-        self.settings_page(p)
-    }
     fn battery_page(&self, p: &mut Panel) {
         if let Some(i) = self.device_menu.filter(|i| *i < self.devices.len()) {
             let d = &self.devices[i];
             p.section(&d.name);
             p.hint(format!("{}   ·   {}", d.transport, d.provider));
-            p.toggle(10, "Pin to home", self.pins.contains(&d.id));
             p.button(11, "Move to top");
             p.gap(8);
             p.section("Device icon");
@@ -102,7 +73,7 @@ impl Shell {
         }
         for (i, d) in self.devices.iter().enumerate() {
             let y = p.y;
-            p.add(rect(18, y, 342, y + 70), 100 + i as i32, Card, &d.name, self.pins.contains(&d.id));
+            p.add(rect(18, y, 342, y + 70), 100 + i as i32, Card, &d.name, false);
             p.add(rect(25, y + 9, 65, y + 57), 0, Icon, device_icon(d, self.icons[i]), false);
             p.add(rect(73, y + 4, 272, y + 33), 0, Text, &d.name, false);
             p.add(rect(269, y + 4, 340, y + 33), 0, Hint, level(d), false);
@@ -220,29 +191,32 @@ impl Shell {
         let prefs = &self.prefs;
         let (menu, sleep) = self.chords();
         let capturing = shortcut::wu_capturing();
-        if self.page == HOME {
-            p.section("Shortcuts");
-            p.detailed_toggle(3, "Menu shortcut", "Open WinUtil from anywhere with a keyboard shortcut", prefs.menu_hotkey_enabled);
-            if prefs.menu_hotkey_enabled {
-                p.button(4, if capturing { "Press keys, then release…".into() } else { menu.label() })
-            }
-            p.gap(10);
-            p.section("Maintenance");
-            split(p, 5, "Import settings", "Export settings", false);
-            p.button(9, "Reset to defaults…");
-            p.section("M27Q X power");
-            p.value(7, "Shortcut", if capturing { "Press keys…".into() } else { sleep.label() });
-            if prefs.sleep[0] != 0 {
-                p.button(8, "Clear shortcut")
-            }
+        p.section("Navigation");
+        p.value(10, "Modules", "Manage  ›");
+        p.gap(8);
+        p.section("Shortcuts");
+        p.detailed_toggle(3, "Menu shortcut", "Open WinUtil from anywhere", prefs.menu_hotkey_enabled);
+        if prefs.menu_hotkey_enabled {
+            p.value(4, "Open WinUtil", if capturing { "Press keys…".into() } else { menu.label() })
         }
+        let y = p.y;
+        let assigned = prefs.sleep[0] != 0;
+        p.add(rect(18, y, 342, y + 50), 0, Card, "", false);
+        p.add(rect(26, y, 195, y + 50), 7, Text, "M27Q X power", false);
+        p.add(rect(196, y + 8, if assigned { 313 } else { 333 }, y + 42), 7, Button, if capturing { "Press keys…".into() } else { sleep.label() }, false);
+        if assigned {
+            p.add(rect(314, y + 7, 339, y + 43), 8, Icon, "\u{e711}", false)
+        }
+        p.gap(66);
+        p.section("Maintenance");
+        p.value(9, "Reset WinUtil settings", "Reset…");
     }
     pub(super) unsafe fn layout(&mut self, limit: i32) {
         let top = 66;
-        let mut p = Panel { y: top - self.scroll, ..Default::default() };
+        let mut p = Panel { y: top, ..Default::default() };
         self.mix.clear();
         match self.page {
-            HOME => self.dashboard(&mut p),
+            HOME => self.settings_page(&mut p),
             DEVICES => self.battery_page(&mut p),
             DISPLAY => self.display_page(&mut p),
             AUDIO | AUDIO_LIST | MEDIA_LIST => self.audio_page(&mut p),
@@ -254,10 +228,7 @@ impl Shell {
                 p.button(3, "Set up or refresh LED access…");
                 p.button(4, "Remove LED access…");
             }
-            MOUSE => {
-                wu_mouse_build(p.y, (&mut p as *mut Panel).cast(), mouse_item);
-                p.gap(600)
-            }
+            MOUSE => mouse_build(&mut p),
             APPS => cpu_ui::build(&mut p),
             SHOT => shot_ui::build(&mut p),
             VIDEO => video::build(&mut p),
@@ -276,7 +247,7 @@ impl Shell {
                 wu_hits(p.y, false, &mut hits);
                 for (i, hit) in hits.iter().enumerate() {
                     let label = if i == FOOTER_INDEX {
-                        "Sleep button in footer".to_owned()
+                        "M27Q X power button in header".to_owned()
                     } else {
                         format!("{} {}", name(self.modules[hit.index].id), ["Off", "On", "Footer", "Reorder"][hit.action as usize])
                     };
@@ -305,15 +276,11 @@ impl Shell {
             }
             p.gap(wu_mix_height());
         }
-        let ideal = p.y + self.scroll + 28;
+        let ideal = p.y + 28;
         self.height = limit.min(620);
         self.max_scroll = (ideal - self.height).max(0);
-        if self.scroll > self.max_scroll {
-            self.scroll = self.max_scroll;
-            self.layout(limit);
-            return;
-        }
-        self.clip = rect(232, top, 867, self.height - 16);
+        self.scroll = self.scroll.min(self.max_scroll);
+        self.clip = rect(232, top, 867, self.height + self.max_scroll - 16);
         for item in &mut p.items {
             if item.id < MIX && self.page != MODULES {
                 item.r = panel::content(item.r);
@@ -322,16 +289,13 @@ impl Shell {
         self.body = p;
     }
     pub(super) fn can_back(&self) -> bool {
-        matches!(self.page, RESET | AUDIO_LIST | MEDIA_LIST | APPS | MOUSE) || (self.page == CLIP && self.clipboard.has_detail()) || self.device_menu.is_some() || self.menu != 0
+        matches!(self.page, RESET | AUDIO_LIST | MEDIA_LIST | APPS | MODULES) || (self.page == CLIP && self.clipboard.has_detail()) || self.device_menu.is_some()
     }
-    pub(super) unsafe fn draw(&self) {
+    pub(super) unsafe fn draw(&self, visible: (i32, i32)) {
         let r = self.clip;
         let hover = if inside(r, self.hover) { self.hover } else { NIL };
         let focus = if self.keyboard { self.focus } else { 0 };
         wu_clip(&r);
-        if self.page == MOUSE {
-            wu_mouse_draw(hover, r)
-        }
         if self.page == MIXER {
             wu_mix_draw(self.mix.as_ptr(), self.mix.len(), r.top, -1)
         }
@@ -342,7 +306,7 @@ impl Shell {
             wu_circle(if self.power { 826. } else { 806. }, (pill.top + 20) as f32, 6., 16);
         }
         for item in &self.body.items {
-            if item.r.bottom <= r.top || item.r.top >= r.bottom {
+            if item.r.bottom <= visible.0 || item.r.top >= visible.1 {
                 continue;
             }
             let focused = focus != 0 && item.id == focus;
@@ -352,22 +316,9 @@ impl Shell {
                 }
             } else if self.page == VIDEO && video::draw(item, inside(item.r, hover), focused) || self.page == CLIP && self.clipboard.picture(item) {
                 continue;
-            } else if self.page == HOME && (100..1000).contains(&item.id) {
-                fill(item.r, 9., if inside(item.r, hover) { 3 } else { 2 });
-                text(&item.value, rect(item.r.left, item.r.top + 2, item.r.right, item.r.top + 29), 7, 9, 1);
-                text(&item.text, rect(item.r.left, item.r.top + 27, item.r.right, item.r.bottom), 3, 6, 1);
-                if focused {
-                    wu_round(&item.r, 9., 9, 1.)
-                }
             } else {
                 item.draw(item.id != 0 && inside(item.r, hover), focused)
             }
-        }
-        if self.max_scroll > 0 {
-            let h = r.bottom - r.top - 6;
-            let len = (h * h / (h + self.max_scroll)).max(18);
-            let y = r.top + 3 + (h - len) * self.scroll / self.max_scroll;
-            fill(rect(861, y, 864, y + len), 1.5, 5)
         }
         wu_clip(null());
     }

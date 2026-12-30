@@ -230,7 +230,7 @@ pub(crate) unsafe extern "C" fn wu_module_rows(items: &[Module; MODULE_COUNT], h
     }
     let r = hits[FOOTER_INDEX].area;
     label(w!("\u{E7E8}"), rect(247, r.top, 276, r.bottom), 6, 7, true);
-    label(w!("Sleep button in footer"), rect(284, r.top, 770, r.bottom), 2, 6, false);
+    label(w!("M27Q X power button in header"), rect(284, r.top, 770, r.bottom), 2, 6, false);
     if let Some(d) = drag {
         if (0..MODULE_COUNT as i32).contains(&d.current) {
             draw(d.current as usize, Some(d))

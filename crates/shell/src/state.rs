@@ -74,6 +74,7 @@ pub enum Quick {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
+    ToolChoices(i32, i32, Vec<String>, usize),
     App(String),
     /// An app with an icon for each window, and this one.
     One(String, isize),
@@ -239,6 +240,7 @@ impl Act {
 /// What happens when something is clicked.
 #[derive(Clone)]
 pub enum Act {
+    ToolChoice(i32, i32, usize, String),
     SettingsMenu,
     WinUtil(i32),
     None,

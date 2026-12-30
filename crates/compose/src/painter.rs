@@ -395,6 +395,9 @@ impl<'a> Painter<'a> {
     pub fn area(&self) -> Rect {
         rect(0.0, 0.0, self.size.0, self.size.1)
     }
+    pub fn visible_rows(&self) -> (f32, f32) {
+        (self.seen.y, self.seen.bottom())
+    }
     /// Whether any of `a` shows.
     pub fn sees(&self, a: Rect) -> bool {
         let a = self.at(a);

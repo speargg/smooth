@@ -622,18 +622,26 @@ fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std
 fn utilities(f: &mut Flow, st: &State) {
     let cfg = &st.cfg.winutil;
     let c = f.c;
+    let right = || if cfg.power_on_right_click { Act::WinUtil(winutil::POWER) } else { Act::Open(What::Settings(Page::Islands)) };
+    if cfg.hide_logo && cfg.modules.is_empty() && !st.receivers.iter().any(|d| d.percent.is_some() && cfg.devices.contains(&d.id)) {
+        return;
+    }
     f.gap(4.);
-    f.add(32., |ui, r| {
-        super::settings::winutil_mark(ui, r.center(18., 18.));
-        ui.spot(r, "WinUtil", 12., Act::WinUtil(0)).tip = Some("WinUtil".into());
-    });
+    if !cfg.hide_logo {
+        f.add(32., |ui, r| {
+            super::settings::winutil_mark(ui, r.center(18., 18.));
+            let spot = ui.spot(r, "WinUtil", 12., Act::WinUtil(0));
+            spot.tip = Some("WinUtil".into());
+            spot.alt = right();
+        });
+    }
     for m in cfg.modules.iter().filter_map(|id| winutil::modules().iter().find(|m| m.id == *id)) {
         f.add(32., |ui, r| {
             ui.p.icon(m.glyph, r, 17., c.text);
             let name = tr(&m.name);
             let spot = ui.spot(r, name, 12., Act::WinUtil(m.id));
             spot.tip = Some(name.into());
-            spot.alt = Act::Open(What::Settings(Page::Islands));
+            spot.alt = right();
         });
     }
     for id in &cfg.devices {
@@ -642,16 +650,22 @@ fn utilities(f: &mut Flow, st: &State) {
         f.add(34., |ui, r| {
             let remaining = f32::from(level) / 100.;
             let used = 1. - remaining;
-            let col = if used > 0.8 { load_color(&c, used) } else { c.dim };
+            let col = if d.charging {
+                c.good
+            } else if used > 0.8 {
+                load_color(&c, used)
+            } else {
+                c.dim
+            };
             let size = if cfg.rings_only { 23.5 } else { 26. };
-            ui.p.ring(r.cx(), r.cy(), (size - 2.3) / 2., 2.3, remaining, col, load_track(&c, used));
+            ui.p.ring(r.cx(), r.cy(), (size - 2.3) / 2., 2.3, remaining, col, if d.charging { c.good.alpha(0.35) } else { load_track(&c, used) });
             if !cfg.rings_only {
                 ui.p.icon(d.icon, r, 13., c.text)
             }
             let title = format!("{} · {}", d.name, percent(remaining));
             let spot = ui.spot(r, &title, 14., Act::WinUtil(1));
             spot.tip = Some(title);
-            spot.alt = Act::Open(What::Settings(Page::Islands));
+            spot.alt = right();
         });
     }
     f.gap(4.);
@@ -1883,9 +1897,12 @@ mod tests {
         let mut st = State::new(Default::default(), plain());
         let island = |st: &State| size(st, &sh, ctx, Island::WinUtil);
         let base = island(&st).0;
+        st.cfg.winutil.hide_logo = true;
+        assert_eq!(island(&st).0, 0.);
+        st.cfg.winutil.hide_logo = false;
         st.cfg.winutil.modules = winutil::modules().iter().map(|m| m.id).collect();
         let width = base + 32.0 * st.cfg.winutil.modules.len() as f32;
-        st.receivers.push(winutil::Battery { id: "mouse".into(), name: "Mouse".into(), percent: Some(0), icon: 'M' });
+        st.receivers.push(winutil::Battery { id: "mouse".into(), name: "Mouse".into(), percent: Some(0), charging: false, icon: 'M' });
         assert_eq!(island(&st), (width, H));
         st.cfg.winutil.devices.push("mouse".into());
         assert_eq!(island(&st), (width + 34.0, H));

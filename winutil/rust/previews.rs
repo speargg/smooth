@@ -14,10 +14,6 @@ const PAGES: &[(i32, &str)] = &[
     (RESET, "reset-confirm"),
     (DISPLAY, "monitor"),
     (MOUSE, "mouse"),
-    (MOUSE, "mouse-layout-dark"),
-    (MOUSE, "mouse-edges"),
-    (MOUSE, "mouse-display-dark"),
-    (MOUSE, "mouse-apps"),
     (SHOT, "screenshot-1"),
     (SHOT, "screenshot-2"),
     (SHOT, "screenshot-3"),
@@ -58,31 +54,16 @@ unsafe fn fixtures(h: HWND, ini: Vec<u16>) -> Shell {
     s.modules[3].mode = 2;
     for (i, (label, value)) in [("Main display", 72), ("Second display", 45)].into_iter().enumerate() {
         let key = format!("Preview{i}");
-        s.brightness.push(Bright { device: key, label: label.into(), value, primary: i == 0 });
+        s.brightness.push(Bright { device: key, label: label.into(), value });
     }
     s.devices = vec![device("Wireless Mouse", "USB", &[(0, 86)]), device("Wireless GameBuds", "Bluetooth", &[(1, 74), (2, 68), (3, 92)]), device("Wireless Keyboard", "USB", &[(0, 52)])];
     s.icons = vec![0; s.devices.len()];
-    s.pins = s.devices.iter().map(|d| d.id.clone()).collect();
     s
 }
 
 unsafe fn check_home(s: &mut Shell) -> bool {
-    let original = s.devices.clone();
-    for count in 1..=6 {
-        s.devices.resize(count, original[0].clone());
-        s.icons.resize(count, 0);
-        s.layout(1600);
-        let pinned: Vec<_> = s.body.items.iter().filter(|v| (100..1000).contains(&v.id)).collect();
-        if pinned.len() != count
-            || pinned.iter().any(|v| v.r.left < 242 || v.r.right > 854 || v.r.bottom - v.r.top != 52)
-            || pinned.windows(2).any(|p| p[0].r.bottom > p[1].r.top && p[0].r.right > p[1].r.left)
-        {
-            return false;
-        }
-    }
-    s.devices = original;
-    s.icons.truncate(s.devices.len());
-    true
+    s.layout(620);
+    s.body.items.iter().any(|i| i.id == 10) && s.body.items.iter().all(|i| !matches!(i.id,31..=33|100..))
 }
 
 fn valid_layout(s: &mut Shell) -> bool {
@@ -103,7 +84,7 @@ fn valid_layout(s: &mut Shell) -> bool {
                 && wu_reorder(&mut s.modules, last, 0)
                 && s.modules[0].id == first
         }
-        MOUSE => items.iter().all(|v| !v.text.is_empty() && v.r.top >= s.clip.top && v.r.bottom <= s.clip.bottom + s.max_scroll),
+        MOUSE => items.iter().filter(|v| v.id != 0).all(|v| !v.text.is_empty() && v.r.top >= s.clip.top && v.r.bottom <= s.clip.bottom + s.max_scroll),
         DEVICES if s.device_menu.is_some() => items.iter().any(|v| v.id == 15 && v.r.bottom <= s.clip.bottom + s.max_scroll),
         _ => true,
     }
@@ -125,16 +106,7 @@ unsafe fn render_page(s: &mut Shell, page: i32, name: &str) -> bool {
         CLIP => s.clipboard.fixture(),
         APPS => cpu_ui::fixture(name),
         SHOT => shot_ui::fixture(name),
-        MOUSE => {
-            let tab = match name {
-                "mouse-layout-dark" => 1,
-                "mouse-edges" => 2,
-                "mouse-display-dark" => 3,
-                "mouse-apps" => 4,
-                _ => 0,
-            };
-            wu_mouse(s.h, null(), 6, tab);
-        }
+        MOUSE => mouse_fixture(),
         _ => {}
     }
     s.layout(1600);
@@ -143,6 +115,12 @@ unsafe fn render_page(s: &mut Shell, page: i32, name: &str) -> bool {
 pub fn preview_page(page: i32) {
     let mut s = unsafe { fixtures(null_mut(), wide(&std::env::temp_dir().join(format!("smooth-preview-{}.ini", std::process::id())).to_string_lossy())) };
     s.page = page;
+    match page {
+        MOUSE => mouse_fixture(),
+        APPS => cpu_ui::fixture("profile"),
+        HOME => s.prefs.sleep = [77, 0, 0],
+        _ => {}
+    }
     unsafe { s.layout(620) }
     UI.set(s);
 }

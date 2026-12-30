@@ -504,6 +504,24 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
         _ => match name.split_once('-') {
+            Some(("settings", "mouse" | "profile" | "modules" | "devices")) => {
+                let id = match name {
+                    "settings-mouse" => 12,
+                    "settings-profile" => 5,
+                    "settings-modules" => winutil::MODULES,
+                    _ => 1,
+                };
+                winutil::preview_page(id);
+                What::Settings(Page::WinUtil(id))
+            }
+            Some(("island", "receivers")) => {
+                st.cfg.winutil.modules = vec![5, 12];
+                for (id, charging, icon) in [("Mouse", true, '\u{e962}'), ("Headphones", false, '\u{e7f6}')] {
+                    st.cfg.winutil.devices.push(id.into());
+                    st.receivers.push(winutil::Battery { id: id.into(), name: id.into(), percent: Some(73), charging, icon });
+                }
+                What::Island(Island::WinUtil)
+            }
             Some(("settings", "winutil" | "lighting" | "find-led")) => {
                 let id = if name.ends_with("lighting") { 4 } else { 0 };
                 winutil::preview_page(id);
@@ -1249,6 +1267,10 @@ fn shared_settings_navigation_and_island_rows() -> Result<()> {
     let before = positions(render(&st, Page::Islands)?.1);
     st.cfg.bar.put(Island::WinUtil, Some(Zone::Right));
     assert_eq!(before, positions(render(&st, Page::Islands)?.1));
+    winutil::preview_page(5);
+    let (tools, _) = render(&st, Page::WinUtil(5))?;
+    assert!(tools.body.is_some_and(|(r, h)| h > r.h));
+    assert!(!tools.spots.iter().any(|s| matches!(s.act, Act::WinUtil(winutil::MODULES))));
     winutil::preview_page(4);
     let field = |out: Out| out.spots.iter().find(|s| matches!(s.act, Act::Field(Field::Find))).unwrap().r;
     assert_eq!(field(render(&st, Page::General)?.0), field(render(&st, Page::WinUtil(4))?.0));

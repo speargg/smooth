@@ -1580,6 +1580,20 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::WinUtil(event) => match event {
+                winutil::Event::Lighting(install) => {
+                    self.close(false);
+                    winutil::configure_lighting(install);
+                }
+                winutil::Event::Choices(page, id, items, index) => {
+                    if let Some(p) = self.shown.panel.as_ref().filter(|p| matches!(p.what, What::Settings(Page::WinUtil(_)))) {
+                        let monitor = p.monitor;
+                        let (x, y) = self.pointer();
+                        if let Some(s) = self.screen(monitor) {
+                            let (x, y) = s.desktop_point(x, y);
+                            self.open_menu(What::Menu(Menu::ToolChoices(page, id, items, index)), monitor, x, y);
+                        }
+                    }
+                }
                 winutil::Event::Open(page) => self.open(What::Settings(Page::WinUtil(page)), None, None),
                 winutil::Event::Closed => {
                     if matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) {

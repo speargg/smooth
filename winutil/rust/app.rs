@@ -7,8 +7,11 @@ pub struct Battery {
     pub name: String,
     pub icon: char,
     pub percent: Option<u8>,
+    pub charging: bool,
 }
 pub enum Event {
+    Choices(i32, i32, Vec<String>, usize),
+    Lighting(bool),
     Open(i32),
     Refresh,
     Closed,

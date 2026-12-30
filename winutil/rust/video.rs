@@ -772,13 +772,7 @@ pub(super) unsafe fn click(h: HWND, id: i32) {
             drag(h, &file);
         }
     } else if let Some((items, index)) = PAGE.with_borrow(|p| p.menu(id)) {
-        let mut pt = POINT::default();
-        GetCursorPos(&mut pt);
-        if let Some(i) = actions::choose(h, &items, index, pt) {
-            if let Some(item) = items.get(i) {
-                PAGE.with_borrow_mut(|p| p.select(h, id, i, item.clone()));
-            }
-        }
+        actions::choose(super::VIDEO, id, items, index);
     } else {
         PAGE.with_borrow_mut(|p| p.action(h, id));
     }
@@ -925,4 +919,12 @@ pub(super) fn editing() -> bool {
 pub(super) fn add_files(h: HWND, files: Vec<String>) {
     PAGE.with_borrow_mut(|p| p.add(h, files.into_iter().map(PathBuf::from).collect()));
     panel::refresh(h, true);
+}
+
+pub(super) fn select(h: HWND, id: i32, index: usize, item: &str) {
+    PAGE.with_borrow_mut(|p| {
+        if p.menu(id).and_then(|(v, _)| v.get(index).cloned()).is_some_and(|x| x == item) {
+            p.select(h, id, index, item.to_owned());
+        }
+    })
 }

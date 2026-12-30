@@ -354,6 +354,9 @@ impl Body {
             return Ok(());
         }
         (self.scroll, self.pushed) = (to, None);
+        if matches!(w, What::Settings(crate::state::Page::WinUtil(_))) && !views::settings::finding(cx.st) {
+            winutil::scrolled(to)
+        }
         self.paint(cx, w, false)?;
         glide(&self.scroller, 0.0, -(to * cx.scale).round(), spring)?;
         self.mark(cx.scale, spring)?;
@@ -567,6 +570,11 @@ impl Page {
                 b
             }
         };
+        if matches!(w, What::Settings(crate::state::Page::WinUtil(_))) && !views::settings::finding(cx.st) {
+            if let Some(y) = winutil::take_scroll() {
+                b.go(cx, w, y as f32, None)?;
+            }
+        }
         b.paint(cx, w, true)?;
         b.middle(cx, w)?;
         Ok(Some(b))
@@ -1088,6 +1096,9 @@ impl Page {
         }
     }
     /// Scroll to a height in the list. Returns the first app from there on.
+    pub fn list_offset(&self) -> f32 {
+        self.body.as_ref().map_or(0., |b| b.scroll)
+    }
     pub fn jump(&mut self, cx: &Cx, w: &What, y: f32) -> Result<Option<Place>> {
         let Some(b) = &mut self.body else { return Ok(None) };
         b.go(cx, w, y, cx.motion.follow().map(|s| Spring::new(s.omega, 1.0)))?;

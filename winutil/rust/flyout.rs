@@ -32,7 +32,7 @@ const DEVICES: i32 = 1;
 const DISPLAY: i32 = 2;
 const AUDIO: i32 = 3;
 const LIGHT: i32 = 4;
-const APPS: i32 = 5;
+pub(crate) const APPS: i32 = 5;
 const SHOT: i32 = 6;
 const MOUSE: i32 = 12;
 const MIXER: i32 = 13;
@@ -46,10 +46,11 @@ const BRIGHT_READY: u32 = WM_APP + 215;
 const POWER_READY: u32 = WM_APP + 216;
 const MEDIA_READY: u32 = WM_APP + 217;
 const OVER: i32 = 10000;
+pub const IMPORT: i32 = OVER + 5;
+pub const EXPORT: i32 = OVER + 6;
 pub const BACK: i32 = OVER + 1;
 pub const POWER: i32 = OVER + 2;
 const MIX: i32 = 20000;
-const MOUSE_CONTROL: i32 = 30000;
 const NIL: POINT = POINT { x: -999, y: -999 };
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -78,7 +79,6 @@ struct Bright {
     device: String,
     label: String,
     value: i32,
-    primary: bool,
 }
 #[derive(Default)]
 struct Shell {
@@ -95,6 +95,7 @@ struct Shell {
     body: Panel,
     clip: RECT,
     scroll: i32,
+    requested: Option<i32>,
     max_scroll: i32,
     focus: i32,
     hover: POINT,
@@ -104,14 +105,11 @@ struct Shell {
     scale: u32,
     mix: Vec<Row>,
     mod_hits: Vec<Hit>,
-    menu: i32,
     devices: Vec<Device>,
     levels: RefCell<HashMap<String, i32>>,
-    pins: Vec<String>,
     device_menu: Option<usize>,
     icons: Vec<usize>,
     brightness: Vec<Bright>,
-    main_display: String,
     fetching: bool,
     generation: u32,
     power_busy: bool,
@@ -165,18 +163,6 @@ fn icon_key(id: &str) -> Vec<u16> {
     wide(&id.encode_utf16().fold(14695981039346656037u64, |h, v| (h ^ v as u64).wrapping_mul(1099511628211)).to_string())
 }
 impl Shell {
-    fn get(&self, key: &str) -> String {
-        let mut buf = vec![0; 8192];
-        unsafe {
-            GetPrivateProfileStringW(w!("WinUtil"), wide(key).as_ptr(), w!(""), buf.as_mut_ptr(), 8192, self.ini.as_ptr());
-        }
-        display::string(&buf)
-    }
-    fn put(&self, key: &str, value: &str) {
-        unsafe {
-            WritePrivateProfileStringW(w!("WinUtil"), wide(key).as_ptr(), wide(value).as_ptr(), self.ini.as_ptr());
-        }
-    }
     fn changed(&mut self) {
         devices::demand(2, self.prefs.notify_battery_low || self.prefs.notify_battery_full);
         if !self.preview {
@@ -194,8 +180,6 @@ impl Shell {
         self.dirty = false;
         let file = self.ini.as_ptr();
         wu_modules(&mut self.modules, file, &mut self.power, true);
-        self.put("MainBrightnessMonitor", &self.main_display);
-        self.put("PinnedBatteryDevices", &self.pins.join("|"));
         let strings = self.extra.strings.each_ref().map(|s| wide(s));
         let monitors: Vec<_> = self.extra.monitors.iter().map(|s| wide(s)).collect();
         let ptrs: Vec<_> = monitors.iter().map(|v| v.as_ptr()).collect();
@@ -214,8 +198,6 @@ impl Shell {
         settings::wu_load(self.ini.as_ptr(), &mut self.prefs, receive);
         self.extra = LOAD.take();
         self.volume.step = self.prefs.volume_step;
-        self.main_display = self.get("MainBrightnessMonitor");
-        self.pins = self.get("PinnedBatteryDevices").split('|').filter(|v| !v.is_empty()).map(String::from).collect();
         wu_modules(&mut self.modules, self.ini.as_ptr(), &mut self.power, false);
     }
     fn chords(&self) -> (Chord, Chord) {
@@ -243,8 +225,8 @@ static POWER_RESULT: Mutex<Option<Result<nvidia::Route, String>>> = Mutex::new(N
 type Apps = Vec<(String, String)>;
 static MEDIA: Mutex<Option<(u32, Apps)>> = Mutex::new(None);
 extern "C" fn refresh_brightness(h: usize, g: u32, ok: bool) {
-    extern "C" fn push(ctx: usize, device: *const u16, label: *const u16, value: i32, primary: bool) {
-        unsafe { (*(ctx as *mut Vec<Bright>)).push(Bright { device: read(device), label: read(label), value, primary }) }
+    extern "C" fn push(ctx: usize, device: *const u16, label: *const u16, value: i32, _primary: bool) {
+        unsafe { (*(ctx as *mut Vec<Bright>)).push(Bright { device: read(device), label: read(label), value }) }
     }
     let mut list = vec![];
     if ok {
@@ -276,14 +258,6 @@ impl Shell {
         self.generation = self.generation.wrapping_add(1);
         self.fetching = true;
         display::wu_ddc_refresh(self.h as _, self.generation, refresh_brightness)
-    }
-    fn primary(&self, tray: bool) -> Option<usize> {
-        let target = if tray && !self.extra.strings[1].is_empty() { &self.extra.strings[1] } else { &self.main_display };
-        let chosen = self.brightness.iter().position(|v| v.value >= 0 && v.device.eq_ignore_ascii_case(target));
-        if tray && !self.extra.strings[1].is_empty() {
-            return chosen;
-        }
-        chosen.or_else(|| self.brightness.iter().position(|v| v.primary && v.value >= 0)).or_else(|| self.brightness.iter().position(|v| v.value >= 0))
     }
     fn set_level(&mut self, i: usize, value: i32) {
         if self.preview {
@@ -361,15 +335,11 @@ impl Shell {
             APPS => cpu_ui::close(self.h),
             VIDEO => video::leave(self.h),
             SHOT => shot_ui::close(self.h),
-            MOUSE => {
-                wu_mouse(self.h, null(), 5, 0);
-            }
             DISPLAY => monitor::command(self.h, 1, 0, 0),
             _ => {}
         }
         self.apps = vec![];
         self.mix = vec![];
-        self.menu = 0;
         self.edit = 0;
         self.input.clear();
         self.move_mod = None;
@@ -383,10 +353,14 @@ impl Shell {
         self.leave();
 
         self.page = page;
-        self.scroll = 0;
+        devices::demand(1, page == DEVICES);
+        if page == DEVICES {
+            self.devices()
+        }
+        self.request_scroll(0);
         self.focus = 0;
         self.hover = NIL;
-        if matches!(page, HOME | DISPLAY) {
+        if page == DISPLAY {
             self.fetch()
         }
         if page == MIXER && self.modules.iter().any(|v| v.id == MIXER && v.mode != 0) {
@@ -397,9 +371,7 @@ impl Shell {
             CLIP => self.clipboard.reload(),
             APPS => cpu_ui::open(self.h),
             SHOT => shot_ui::open(self.h),
-            MOUSE if wu_mouse(self.h, null(), 4, 0) => {
-                wu_mouse(self.h, self.ini.as_ptr(), 1, 0);
-            }
+            MOUSE => mouse_refresh(),
             DISPLAY => monitor::command(self.h, 0, 0, 0),
             AUDIO_LIST => {
                 unsafe extern "C" fn push(ctx: *mut c_void, name: *const u16, label: *const u16) {
@@ -414,19 +386,18 @@ impl Shell {
     }
     unsafe fn back(&mut self) {
         if self.page == CLIP && self.clipboard.close_detail() {
-            self.scroll = self.clipboard.previous;
+            self.request_scroll(self.clipboard.previous);
             self.rebuild();
             return;
         }
-        if self.device_menu.take().is_some() || self.menu != 0 {
-            self.menu = 0;
+        if self.device_menu.take().is_some() {
             self.rebuild();
             return;
         }
         let page = match self.page {
             APPS if cpu_ui::back(self.h) => APPS,
             SHOT if shot_ui::back(self.h) => SHOT,
-            RESET => HOME,
+            RESET | MODULES => HOME,
             AUDIO_LIST | MEDIA_LIST => AUDIO,
             HOME => {
                 self.hide();
@@ -435,7 +406,7 @@ impl Shell {
             _ => HOME,
         };
         if page == self.page {
-            self.scroll = 0;
+            self.request_scroll(0);
             self.focus = 0;
             self.rebuild()
         } else {
@@ -465,6 +436,7 @@ impl Shell {
                 id: d.id.clone(),
                 name: d.name.clone(),
                 icon: pages::device_icon(d, *i).chars().next().unwrap_or('•'),
+                charging: d.connected && primary(d).is_some_and(|r| r.known && r.charging),
                 percent: d.connected.then(|| primary(d)).flatten().map(|r| r.percent as u8),
             })
             .collect();
@@ -536,14 +508,12 @@ pub fn open(page: i32) {
         if s.h.is_null() {
             return;
         }
-        if matches!(page, BACK | POWER) {
+        if matches!(page, BACK | POWER | IMPORT | EXPORT) {
             s.activate(page, 0, NIL);
             return;
         }
         if !s.visible {
             s.visible = true;
-            s.devices();
-            devices::demand(1, true);
         }
         s.navigate(page);
     });
@@ -552,6 +522,7 @@ pub fn open(page: i32) {
 pub struct View {
     pub title: String,
     pub current: i32,
+    pub home: bool,
     pub nav: Vec<i32>,
     pub footer: Vec<i32>,
     pub back: bool,
@@ -560,9 +531,10 @@ pub struct View {
 pub fn view() -> View {
     with(|s| View {
         title: s.title(),
+        home: s.page == HOME,
         current: match s.page {
             AUDIO_LIST | MEDIA_LIST => AUDIO,
-            RESET => HOME,
+            RESET | MODULES => HOME,
             x => x,
         },
         nav: s.modules.iter().filter(|m| m.mode == 1).map(|m| m.id).collect(),
@@ -572,14 +544,30 @@ pub fn view() -> View {
     })
     .unwrap_or_default()
 }
-pub fn commands(height: i32) -> Vec<composition::Draw> {
+// Smooth owns scrolling and paints the same strips as its other settings pages.
+pub fn content_height(height: i32) -> i32 {
     with(|s| unsafe {
         if s.height != height {
             s.layout(height)
         }
-        composition::collect(|| s.draw())
+        s.height + s.max_scroll - 82
     })
-    .unwrap_or_default()
+    .unwrap_or(0)
+}
+pub fn commands(visible: (i32, i32)) -> Vec<composition::Draw> {
+    with(|s| unsafe { composition::collect(|| s.draw(visible)) }).unwrap_or_default()
+}
+impl Shell {
+    fn request_scroll(&mut self, y: i32) {
+        self.scroll = y.clamp(0, self.max_scroll);
+        self.requested = Some(self.scroll);
+    }
+}
+pub fn take_scroll() -> Option<i32> {
+    with(|s| s.requested.take()).flatten()
+}
+pub fn scrolled(y: f32) {
+    with(|s| s.scroll = y.round() as i32);
 }
 pub fn video_active() -> bool {
     video::pinned()
@@ -590,21 +578,13 @@ pub fn video_drop(files: Vec<String>) {
     }
 }
 pub fn editing() -> bool {
-    with(|s| {
-        s.edit != 0
-            || s.page == APPS && cpu_ui::editing()
-            || s.page == MOUSE && mouse_editing()
-            || s.page == SHOT && shot::editing()
-            || s.page == CLIP && s.clipboard.searching
-            || s.page == VIDEO && video::editing()
-    })
-    .unwrap_or_default()
+    with(|s| s.edit != 0 || s.page == APPS && cpu_ui::editing() || s.page == SHOT && shot::editing() || s.page == CLIP && s.clipboard.searching || s.page == VIDEO && video::editing())
+        .unwrap_or_default()
 }
 pub enum Input {
     Move,
     Down(i32, i32, f32),
     Up,
-    Wheel(i32),
     Key(u16),
     Character(char),
 }
@@ -626,7 +606,6 @@ pub fn input(action: Input, x: i32, y: i32) {
                 (WM_LBUTTONDOWN, 1)
             }
             Input::Up => (WM_LBUTTONUP, 0),
-            Input::Wheel(delta) => (WM_MOUSEWHEEL, (delta as u16 as usize) << 16),
             Input::Key(VK_BACK) if s.page == APPS && cpu_ui::editing() || s.page == SHOT && shot::editing() => (WM_CHAR, VK_BACK as usize),
             Input::Key(k) => (WM_KEYDOWN, k as usize),
             Input::Character(c) => (WM_CHAR, c as usize),
@@ -640,4 +619,25 @@ pub fn input(action: Input, x: i32, y: i32) {
     unsafe {
         SendMessageW(h, msg, w, l);
     }
+}
+
+pub fn select(page: i32, id: i32, index: usize, item: &str) {
+    with(|s| unsafe {
+        if !s.visible || s.page != page {
+            return;
+        }
+        match page {
+            DISPLAY if (10..=15).contains(&id) => {
+                let field = id - 10;
+                if monitor::options(field).0.get(index).is_some_and(|x| x == item) {
+                    monitor::command(s.h, 2, field, index);
+                }
+            }
+            APPS => cpu_ui::select_priority(id, index),
+            VIDEO => video::select(s.h, id, index, item),
+            CLIP => s.clipboard.select(id, index, item),
+            _ => return,
+        }
+        s.rebuild();
+    });
 }

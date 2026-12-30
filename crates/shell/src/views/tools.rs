@@ -3,19 +3,20 @@ use crate::ui::Ui;
 use smooth_compose::{Align, TextStyle};
 use smooth_core::rect;
 use winutil::{Bounds as RECT, Draw};
-const LEFT: f32 = 216.;
+const LEFT: f32 = 242.;
 pub(crate) fn fit(width: f32) -> f32 {
-    ((width - LEFT) / (super::settings::W - LEFT)).clamp(0.1, 1.)
+    ((width - LEFT - 26.) / (super::settings::W - LEFT - 26.)).clamp(0.1, 1.)
 }
 pub(crate) fn logical_x(width: f32, x: f32) -> f32 {
     LEFT + (x - LEFT) / fit(width)
 }
 pub(super) fn draw(ui: &mut Ui) {
-    let k = fit(ui.p.area().w);
-    let at = |x: f32| LEFT + (x - LEFT) * k;
-    let area = |r: RECT| rect(at(r.left as f32), r.top as f32, (r.right - r.left) as f32 * k, (r.bottom - r.top) as f32);
+    let k = fit(ui.p.area().w + LEFT + 26.);
+    let at = |x: f32| (x - LEFT) * k;
+    let area = |r: RECT| rect(at(r.left as f32), r.top as f32 - 66., (r.right - r.left) as f32 * k, (r.bottom - r.top) as f32);
     let pal = &ui.c;
-    let ops = winutil::commands(ui.p.area().h.round() as i32);
+    let (top, bottom) = ui.p.visible_rows();
+    let ops = winutil::commands((top.floor() as i32 + 66, bottom.ceil() as i32 + 66));
     let c = [
         pal.solid,
         pal.card,
@@ -39,6 +40,25 @@ pub(super) fn draw(ui: &mut Ui) {
     ];
     for op in &ops {
         match *op {
+            Draw::Program(r, ref name, ref path, arrow, hover) => {
+                let r = area(r);
+                if ui.p.sees(r) {
+                    ui.plate(r, 14., if hover { pal.track } else { pal.card });
+                    let mut q = r.inset(14., 0.);
+                    let icon = q.cut_left(42.).center(34., 34.);
+                    if let Some(bitmap) = ui.st.icon(path).filter(|_| !path.is_empty()) {
+                        ui.p.image_fit(&bitmap, icon, 1.);
+                    } else {
+                        ui.p.icon(crate::ui::g::GAMEPAD, icon, 24., pal.accent);
+                    }
+                    q.cut_left(10.);
+                    if arrow {
+                        ui.p.icon(crate::ui::g::RIGHT, q.cut_right(24.), 12., pal.dim);
+                    }
+                    ui.text(name, rect(q.x, q.y + 8., q.w, 24.), 15., 600, pal.text);
+                    ui.text(path, rect(q.x, q.y + 32., q.w, 20.), 12., 400, pal.dim);
+                }
+            }
             Draw::Toggle(r, on) => ui.draw_toggle(area(r), 16., on),
             Draw::Box(r, q, i, w) => {
                 if w > 0. {
@@ -49,9 +69,9 @@ pub(super) fn draw(ui: &mut Ui) {
                     ui.p.fill(area(r), q, c[i])
                 }
             }
-            Draw::Dot(x, y, r, i) => ui.p.circle(at(x), y, r * k, c[i]),
+            Draw::Dot(x, y, r, i) => ui.p.circle(at(x), y - 66., r * k, c[i]),
             Draw::Line(x, y, u, v, i, w) => {
-                let a = if x == u { rect(at(x), y, w, v - y) } else { rect(at(x), y - w / 2., (u - x) * k, w) };
+                let a = if x == u { rect(at(x), y - 66., w, v - y) } else { rect(at(x), y - 66. - w / 2., (u - x) * k, w) };
                 ui.p.fill(a, w / 2., c[i]);
             }
             Draw::Clip(Some(r)) => ui.p.clip(area(r)),
@@ -99,6 +119,6 @@ pub(super) fn draw(ui: &mut Ui) {
 fn narrow_sheet_maps_controls_to_their_original_positions() {
     for width in [600., 768., 880.] {
         assert_eq!(logical_x(width, LEFT), LEFT);
-        assert!((logical_x(width, width) - super::settings::W).abs() < 0.01);
+        assert!((logical_x(width, width - 26.) - (super::settings::W - 26.)).abs() < 0.01);
     }
 }

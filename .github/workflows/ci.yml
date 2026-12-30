@@ -80,6 +80,12 @@ jobs:
           target/release/smooth.exe --render settings-winutil winutil.png
           target/release/smooth.exe --render settings-lighting lighting.png light pl
           target/release/smooth.exe --render settings-find-led search.png
+          target/release/smooth.exe --render settings-mouse mouse.png
+          target/release/smooth.exe --render settings-profile profile.png
+          target/release/smooth.exe --render settings-profile priority.png scroll=340
+          target/release/smooth.exe --render settings-modules modules.png
+          target/release/smooth.exe --render settings-devices devices.png
+          target/release/smooth.exe --render island-receivers rings.png scale=2
           MSYS2_ARG_CONV_EXCL="*" target/release/smooth.exe /ui-preview
       - uses: actions/upload-artifact@v4
         with:

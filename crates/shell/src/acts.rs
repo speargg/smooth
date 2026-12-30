@@ -135,11 +135,12 @@ impl App {
             // It must not take the keyboard from whatever the screenshot is for.
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::SettingsMenu => self.settings_menu(Some(at.monitor)),
+            Act::ToolChoice(page, id, index, item) => winutil::select(page, id, index, &item),
             Act::WinUtil(page) => {
                 if self.run.trial || self.run.hands_off {
                     self.say("WinUtil", tr("That did not work"));
                 } else {
-                    if matches!(page, winutil::BACK | winutil::POWER) {
+                    if matches!(page, winutil::BACK | winutil::POWER | winutil::IMPORT | winutil::EXPORT) {
                         winutil::open(page)
                     } else {
                         self.open(What::Settings(Page::WinUtil(page)), Some(at.monitor), None);

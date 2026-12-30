@@ -192,10 +192,16 @@ impl App {
         let r = sheet.rect;
         let local = if self.st.rtl { r.right() - x } else { x - r.x };
         let u = crate::views::tools::logical_x(r.w, local);
-        if !matches!(sheet.what, What::Settings(Page::WinUtil(_))) || !r.contains(x, y) || u < 232. || y - r.y < 66. {
+        if !matches!(sheet.what, What::Settings(Page::WinUtil(_)))
+            || !r.contains(x, y)
+            || !(242. ..854.).contains(&u)
+            || y - r.y < 66.
+            || y > r.bottom() - 16.
+            || sheet.page.edge(x - r.x, y - r.y).is_some()
+        {
             return None;
         }
-        Some((u as i32, (y - r.y) as i32))
+        Some((u as i32, (y - r.y + sheet.page.list_offset()) as i32))
     }
     fn moved(&mut self, h: isize, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
@@ -669,7 +675,7 @@ impl App {
                 let screen = &self.screens[n];
                 let r = screen.surface(Slot::Sheet).unwrap().rect;
                 let left = screen.m.x + (r.x * screen.scale).round() as i32;
-                let top = screen.m.y + (r.y * screen.scale).round() as i32;
+                let top = screen.m.y + ((r.y - screen.surface(Slot::Sheet).unwrap().page.list_offset()) * screen.scale).round() as i32;
                 win::focus(h);
                 winutil::input(winutil::Input::Down(left, top, screen.scale), u, v);
                 return;
@@ -1149,10 +1155,6 @@ impl App {
     fn wheel(&mut self, h: isize, turn: win::Wheel, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
-        if let Some((u, v)) = self.tool_point(n, x, y) {
-            winutil::input(winutil::Input::Wheel(turn.delta), u, v);
-            return;
-        }
         let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else { return };
         if !self.modal_allows(slot) {
             return;

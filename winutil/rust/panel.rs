@@ -33,6 +33,8 @@ pub fn notice(h: HWND, title: &str, text: &str, flags: u32) {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Style {
+    Program,
+    Core,
     Button,
     Primary,
     Icon,
@@ -162,6 +164,26 @@ impl Item {
             2
         };
         match self.style {
+            Program => {
+                composition::record(composition::Draw::Program(r, label.clone(), self.value.clone(), self.id != 0, hover));
+            }
+            Core => {
+                fill(
+                    r,
+                    10.,
+                    if on {
+                        9
+                    } else if hover {
+                        3
+                    } else {
+                        18
+                    },
+                );
+                if on {
+                    text("\u{e73e}", rect(r.left + 4, r.top, r.left + 24, r.bottom), 7, 16, 1);
+                }
+                text(label, rect(r.left + if on { 14 } else { 0 }, r.top, r.right, r.bottom), 1, if on { 16 } else { 6 }, 1)
+            }
             Field => {
                 fill(r, 14., if on { 10 } else { 18 });
                 text(label, inset(r, 14, 0), 5, if !on && label == "Segoe UI" { 8 } else { 6 }, 0);

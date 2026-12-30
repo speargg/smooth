@@ -3,6 +3,15 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.2
+
+- Open Modules from WinUtil Home. Import and export are in the header. Set or clear the M27Q X shortcut in one row. Brightness stays in Monitor and battery controls stay in Devices.
+- WinUtil pages now scroll like other Smooth settings. Monitor, Apps, Video Shrink and Clipboard use Smooth menus.
+- In Islands, hide the WinUtil logo or enable right-click on any pinned icon to toggle M27Q X power. A green battery ring means the receiver reports charging.
+- In Mouse, match cursor height across side-by-side displays. Choose centre, top or bottom alignment and use automatic sizing or a 27″ or 32″ override.
+- Apps shows program icons and names, selected cores with check marks, and CPU and GPU priority lists.
+- Smooth closes Settings before requesting LED access and stays responsive during Windows administrator approval.
+
 ## 0.9.1
 
 - Switch between Smooth and WinUtil without moving the settings window. Appearance in Smooth now controls both views.

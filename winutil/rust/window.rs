@@ -1,12 +1,5 @@
 use super::*;
 use windows_sys::Win32::Devices::HumanInterfaceDevice::GUID_DEVINTERFACE_HID;
-thread_local! {static LEVEL:RefCell<Option<(String,i32)>>=const{RefCell::new(None)};}
-unsafe extern "C" fn level(name: *const u16, value: i32) {
-    LEVEL.replace(Some((read(name), value)));
-}
-unsafe extern "C" fn active() -> bool {
-    with(|s| s.page == MOUSE && s.visible).unwrap_or(false)
-}
 impl Shell {
     unsafe fn create(&mut self, h: HWND) {
         self.h = h;
@@ -121,7 +114,7 @@ impl Shell {
             format!("WinUtil - {} {} {}", self.title(), item.text, item.value)
         };
         if item.id < OVER || item.id >= MIX {
-            self.scroll = (self.scroll + (r.top - self.clip.top).min(0) + (r.bottom - self.clip.bottom).max(0)).clamp(0, self.max_scroll)
+            self.request_scroll((r.top - 66).min(self.scroll).max(r.bottom - self.height + 16))
         }
         SetWindowTextW(self.h, wide(&label).as_ptr());
         self.rebuild()
@@ -151,7 +144,7 @@ impl Shell {
                 VK_DELETE => self.clipboard.query.clear(),
                 _ => return,
             }
-            self.scroll = 0;
+            self.request_scroll(0);
             self.rebuild();
             return;
         }
@@ -277,16 +270,16 @@ impl Shell {
             0x712a => {
                 if let Some(d) = &self.move_mod {
                     let y = d.pointer;
-                    let delta = if y < self.clip.top + 22 {
+                    let delta = if y < self.scroll + self.clip.top + 22 {
                         -12
-                    } else if y > self.clip.bottom - 22 {
+                    } else if y > self.scroll + self.height - 38 {
                         12
                     } else {
                         0
                     };
                     let new = (self.scroll + delta).clamp(0, self.max_scroll);
                     if new != self.scroll {
-                        self.scroll = new;
+                        self.request_scroll(new);
                         self.rebuild();
                         self.reorder(y)
                     }
@@ -377,7 +370,7 @@ impl Shell {
                 168 => self.sleep(),
                 211 => {
                     if w != 0 {
-                        self.scroll = 0;
+                        self.request_scroll(0);
                         self.focus = 0
                     }
                 }
@@ -400,21 +393,6 @@ impl Shell {
         }
 
         let pt = POINT { x: self.dip(l as i16 as i32), y: self.dip((l >> 16) as i16 as i32) };
-        let mouse = wu_mouse_input(msg, w, l, pt, self.page == MOUSE, level);
-        if let Some((name, v)) = LEVEL.take() {
-            if let Some(b) = self.brightness.iter_mut().find(|b| b.device == name) {
-                b.value = v
-            }
-        }
-        if mouse & 4 != 0 && GetCapture() == h {
-            ReleaseCapture();
-        }
-        if mouse & 2 != 0 {
-            self.update()
-        }
-        if mouse & 1 != 0 {
-            return Some(0);
-        }
         if self.page == MIXER {
             let mix = wu_mix_input(h, msg, w, pt.x, pt.y, self.mix.as_ptr(), self.mix.len(), self.clip.top, self.clip.bottom);
             if mix & 4 != 0 {
@@ -441,10 +419,6 @@ impl Shell {
                 self.hover = NIL;
                 self.redraw()
             }
-            WM_MOUSEWHEEL if self.drag == 0 && self.move_mod.is_none() => {
-                self.scroll = (self.scroll - 56 * (w >> 16) as i16 as i32 / 120).clamp(0, self.max_scroll);
-                self.rebuild()
-            }
             WM_CHAR if self.page == VIDEO => {
                 if video::character(w as u32) {
                     self.rebuild()
@@ -454,7 +428,7 @@ impl Shell {
                 if let Some(c) = char::from_u32(w as u32).filter(|c| !c.is_control()) {
                     if self.clipboard.query.chars().count() < 256 {
                         self.clipboard.query.push(c);
-                        self.scroll = 0;
+                        self.request_scroll(0);
                         self.rebuild();
                     }
                 }
@@ -503,7 +477,7 @@ impl Shell {
                     if self.page == DISPLAY {
                         monitor::command(h, 0, 0, 0)
                     }
-                    if self.visible {
+                    if self.page == DISPLAY {
                         self.fetch()
                     }
                 }
@@ -537,10 +511,6 @@ pub unsafe extern "system" fn proc(h: HWND, msg: u32, w: usize, l: isize) -> isi
             } else {
                 backup::export(h)
             }
-        }
-        219 => {
-            wu_mouse_choose(h, active);
-            panel::refresh(h, false)
         }
         220 => {
             match page {
