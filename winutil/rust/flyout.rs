@@ -46,8 +46,6 @@ const BRIGHT_READY: u32 = WM_APP + 215;
 const POWER_READY: u32 = WM_APP + 216;
 const MEDIA_READY: u32 = WM_APP + 217;
 const OVER: i32 = 10000;
-pub const IMPORT: i32 = OVER + 5;
-pub const EXPORT: i32 = OVER + 6;
 pub const BACK: i32 = OVER + 1;
 pub const POWER: i32 = OVER + 2;
 const MIX: i32 = 20000;
@@ -142,9 +140,6 @@ pub unsafe fn open_clipboard() {
         PostMessageW(OWNER.get(), history::OPEN, 0, 0);
     }
 }
-pub fn flush() {
-    with(|s| unsafe { s.save() });
-}
 pub fn start() {
     with(|s| unsafe {
         devices::demand(2, s.prefs.notify_battery_low || s.prefs.notify_battery_full);
@@ -213,8 +208,9 @@ impl Shell {
         audio::wu_audio_register(self.h, keys.as_ptr(), keys.len(), self.prefs.media_keys_enabled && !self.extra.strings[4].is_empty())
     }
     fn devices(&mut self) {
+        let selected = self.device_menu.and_then(|i| self.devices.get(i)).map(|d| d.id.clone());
         self.devices = battery::list();
-        self.device_menu = None;
+        self.device_menu = selected.and_then(|id| self.devices.iter().position(|d| d.id == id));
         self.icons = self.devices.iter().map(|d| unsafe { GetPrivateProfileIntW(w!("DeviceIcons"), icon_key(&d.id).as_ptr(), 0, self.ini.as_ptr()).clamp(0, 5) as usize }).collect();
         self.publish_devices();
     }
@@ -350,6 +346,10 @@ impl Shell {
         }
     }
     unsafe fn navigate(&mut self, page: i32) {
+        if page == 16 {
+            app::send(Event::Popup(16));
+            return;
+        }
         self.leave();
 
         self.page = page;
@@ -423,15 +423,13 @@ pub use previews::{preview, preview_page};
 
 impl Shell {
     fn publish_devices(&self) {
-        let alert = thresholds(&mut self.levels.borrow_mut(), &self.devices, self.prefs.notify_battery_full, self.prefs.notify_battery_low);
-        if !alert.is_empty() {
-            app::send(Event::Notice("WinUtil".into(), alert))
+        for (id, name, percent) in thresholds(&mut self.levels.borrow_mut(), &self.devices, self.prefs.notify_battery_full, self.prefs.notify_battery_low) {
+            app::send(Event::BatteryAlert(id, name, percent));
         }
         let list = self
             .devices
             .iter()
             .zip(&self.icons)
-            .filter(|(d, _)| d.transport == "2.4 GHz")
             .map(|(d, i)| Battery {
                 id: d.id.clone(),
                 name: d.name.clone(),
@@ -444,7 +442,7 @@ impl Shell {
     }
 }
 use battery::Reading;
-use std::{collections::HashMap, fmt::Write};
+use std::collections::HashMap;
 fn primary(device: &Device) -> Option<Reading> {
     device.levels.iter().copied().filter(|v| (0..=100).contains(&v.percent)).min_by_key(|r| {
         (
@@ -457,8 +455,8 @@ fn primary(device: &Device) -> Option<Reading> {
         )
     })
 }
-fn thresholds(previous: &mut HashMap<String, i32>, list: &[Device], full: bool, low: bool) -> String {
-    let mut events = String::new();
+fn thresholds(previous: &mut HashMap<String, i32>, list: &[Device], full: bool, low: bool) -> Vec<(String, String, i32)> {
+    let mut events = vec![];
     let mut next = HashMap::with_capacity(list.len());
     for d in list.iter().filter(|d| d.connected) {
         let Some(level) = primary(d) else { continue };
@@ -469,24 +467,12 @@ fn thresholds(previous: &mut HashMap<String, i32>, list: &[Device], full: bool, 
         let charged = full && level.percent == 100 && old < 100;
         let drained = low && !(level.known && level.charging) && level.percent <= 15 && old > 15;
         if charged || drained {
-            if !events.is_empty() {
-                events.push('\n')
-            }
-            events.push_str(&d.name);
-            if charged {
-                events.push_str(" is fully charged")
-            } else {
-                let _ = write!(events, " · {}% remaining", level.percent);
-            }
+            events.push((d.id.clone(), d.name.clone(), level.percent));
         }
     }
     *previous = next;
     events
 }
-pub fn reset_panel() {
-    UI.set(Shell::default());
-}
-
 pub fn shutdown() -> bool {
     let h = OWNER.get();
     if h.is_null() {
@@ -508,7 +494,7 @@ pub fn open(page: i32) {
         if s.h.is_null() {
             return;
         }
-        if matches!(page, BACK | POWER | IMPORT | EXPORT) {
+        if matches!(page, BACK | POWER) {
             s.activate(page, 0, NIL);
             return;
         }
@@ -522,7 +508,6 @@ pub fn open(page: i32) {
 pub struct View {
     pub title: String,
     pub current: i32,
-    pub home: bool,
     pub nav: Vec<i32>,
     pub footer: Vec<i32>,
     pub back: bool,
@@ -531,7 +516,6 @@ pub struct View {
 pub fn view() -> View {
     with(|s| View {
         title: s.title(),
-        home: s.page == HOME,
         current: match s.page {
             AUDIO_LIST | MEDIA_LIST => AUDIO,
             RESET | MODULES => HOME,
@@ -640,4 +624,46 @@ pub fn select(page: i32, id: i32, index: usize, item: &str) {
         }
         s.rebuild();
     });
+}
+
+fn chord(text: &str) -> Option<(u32, u32)> {
+    let mut mods = 0;
+    let mut parts = text.split('+').map(str::trim).peekable();
+    while let Some(s) = parts.next() {
+        let s = s.to_ascii_uppercase();
+        if parts.peek().is_none() {
+            return (mods != 0 && s.len() == 1 && s.as_bytes()[0].is_ascii_alphanumeric()).then(|| (mods, s.as_bytes()[0] as u32));
+        }
+        mods |= match s.as_str() {
+            "CTRL" => 2,
+            "ALT" => 1,
+            "SHIFT" => 4,
+            "WIN" => 8,
+            _ => return None,
+        };
+    }
+    None
+}
+pub fn mixer_keys(keys: &[String; 3]) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+    let h = OWNER.get();
+    if h.is_null() {
+        return;
+    }
+    unsafe {
+        for i in 0..3 {
+            UnregisterHotKey(h, 0x5d10 + i);
+        }
+        for (i, key) in keys.iter().enumerate() {
+            if !key.is_empty() && !chord(key).is_some_and(|(m, k)| RegisterHotKey(h, 0x5d10 + i as i32, m | MOD_NOREPEAT, k) != 0) {
+                app::send(Event::Notice("Mixer".into(), format!("Shortcut unavailable · {key}")));
+            }
+        }
+    }
+}
+#[test]
+fn shortcuts() {
+    assert_eq!(chord("Ctrl + Alt + M"), Some((3, 77)));
+    assert_eq!(chord("M"), None);
+    assert_eq!(chord("Ctrl+"), None);
 }

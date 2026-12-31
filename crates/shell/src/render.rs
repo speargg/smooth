@@ -431,6 +431,26 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.net.vpns.clear();
             What::Quick(Quick::Vpn)
         }
+        "mix-popup" => What::Quick(Quick::Mix(0)),
+        "charge" | "charge-week" => {
+            st.receivers = vec![
+                winutil::Battery { id: "demo1".into(), name: "Mouse".into(), icon: '\u{e962}', percent: Some(72), charging: false },
+                winutil::Battery { id: "demo2".into(), name: "Headset".into(), icon: '\u{e7f6}', percent: Some(15), charging: false },
+            ];
+            if name == "charge-week" {
+                st.charge_demo = true;
+            }
+            What::Quick(Quick::Charge((name == "charge-week").then(|| device_key("demo1"))))
+        }
+        "swap" => {
+            st.steam.active = Some(1);
+            st.steam.list = ["Northwind", "Orchid", "Meadow"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, x)| os::swap::User { id: i as u64 + 1, persona: x.into(), login: x.to_lowercase(), remembered: true, ..Default::default() })
+                .collect();
+            What::Quick(Quick::Swap)
+        }
         "sound" => What::Quick(Quick::Sound),
         "player-lyrics" => {
             sing(st);
@@ -1082,6 +1102,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
+        input: "mic".into(),
+        inputs: vec![dev("mic", "Desk mic (USB)", false)],
         volume: 0.62,
         muted: false,
         quiet: Some(false),
@@ -1277,7 +1299,8 @@ fn shared_settings_navigation_and_island_rows() -> Result<()> {
             let mut ui = Ui::new(p, &st, ctx);
             views::draw(&mut ui, &What::Island(Island::WinUtil));
             let out = ui.done();
-            let pins = out.spots.iter().filter(|s| matches!(s.act, Act::WinUtil(_)));
+            assert!(out.spots.iter().any(|s| matches!(s.act,Act::Toggle(What::Quick(Quick::Charge(Some(k)))) if k==device_key("mouse"))));
+            let pins = out.spots.iter().filter(|s| matches!(s.act, Act::WinUtil(_) | Act::Toggle(What::Quick(Quick::Charge(Some(_))))));
             assert_eq!(pins.clone().count(), count);
             assert_eq!(pins.filter(|s| matches!(s.alt, Act::WinUtil(winutil::POWER))).count(), if power { count } else { 0 });
         })?;

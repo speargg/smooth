@@ -36,6 +36,8 @@ pub struct Sound {
     /// Id of the output in use; empty when there is none.
     pub device: String,
     pub devices: Vec<Device>,
+    pub inputs: Vec<Device>,
+    pub input: String,
     pub sessions: Vec<Session>,
     /// The program that `SessionStep` was just for, and how loud it is now.
     pub stepped: Option<(String, f32)>,
@@ -62,6 +64,7 @@ pub enum Cmd {
     WatchMicrophones(bool),
     /// Mute every microphone, or let them hear again.
     MuteMicrophones(bool),
+    ToggleMic,
 }
 
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
@@ -146,9 +149,9 @@ impl IAudioSessionEvents_Impl for Listener_Impl {
 fn enumerator() -> Result<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
-fn devices(e: &IMMDeviceEnumerator) -> Result<Vec<Device>> {
+fn devices(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<Vec<Device>> {
     unsafe {
-        let c = e.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        let c = e.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
         let mut out = vec![];
         for i in 0..c.GetCount()? {
             let d = c.Item(i)?;
@@ -447,7 +450,8 @@ pub fn start(post: Post<Sound>, player_level: Post<(String, String, f32)>) -> Se
                 Cmd::WatchMicrophones(w) => listen = *w,
                 _ => {}
             }
-            let there = if listen { microphones(&e).unwrap_or_default() } else { vec![] };
+            let listen_now = listen || matches!(next, Cmd::ToggleMic | Cmd::MuteMicrophones(_));
+            let there = if listen_now { microphones(&e).unwrap_or_default() } else { vec![] };
             if !there.iter().map(|m| &m.0).eq(inputs.iter().map(|m| &m.0)) {
                 for (_, v) in inputs.drain(..) {
                     let _ = v.UnregisterControlChangeNotify(&on_volume);
@@ -460,14 +464,26 @@ pub fn start(post: Post<Sound>, player_level: Post<(String, String, f32)>) -> Se
                 }
             }
             let muted = || -> Vec<(String, bool)> { inputs.iter().map(|(id, v)| (id.clone(), v.GetMute().is_ok_and(|m| m.as_bool()))).collect() };
-            if let Cmd::MuteMicrophones(mute) = &next {
-                let list = hush.set(&muted(), *mute);
+            if let Some(mute) = match &next {
+                Cmd::MuteMicrophones(v) => Some(*v),
+                Cmd::ToggleMic => Some(out(&muted()) != Some(true)),
+                _ => None,
+            } {
+                let list = hush.set(&muted(), mute);
                 for (_, v) in inputs.iter().filter(|m| list.contains(&m.0)) {
-                    let _ = v.SetMute(*mute, std::ptr::null());
+                    let _ = v.SetMute(mute, std::ptr::null());
                 }
             }
-            let quiet = if listen { out(&muted()) } else { last.quiet };
-            let mut now = Sound { device: id, devices: devices(&e).unwrap_or_default(), quiet, stepped, ..Default::default() };
+            let quiet = if listen_now { out(&muted()) } else { last.quiet };
+            let mut now = Sound {
+                device: id,
+                devices: devices(&e, eRender).unwrap_or_default(),
+                inputs: devices(&e, eCapture).unwrap_or_default(),
+                input: e.GetDefaultAudioEndpoint(eCapture, eMultimedia).ok().and_then(|d| d.GetId().ok()).map(take).unwrap_or_default(),
+                quiet,
+                stepped,
+                ..Default::default()
+            };
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());

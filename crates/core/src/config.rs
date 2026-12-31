@@ -348,6 +348,8 @@ pub struct WinUtil {
     pub modules: Vec<i32>,
     pub devices: Vec<String>,
     pub rings_only: bool,
+    pub aliases: std::collections::BTreeMap<String, String>,
+    pub mixer_keys: [String; 3],
 }
 impl WinUtil {
     pub fn toggle<T: PartialEq>(pins: &mut Vec<T>, key: T) {

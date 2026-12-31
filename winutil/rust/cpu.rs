@@ -110,10 +110,6 @@ thread_local! {static STATE:RefCell<Cpu>=RefCell::new(Cpu::default());}
 pub(crate) fn with<T>(f: impl FnOnce(&mut Cpu) -> T) -> T {
     STATE.with_borrow_mut(f)
 }
-pub(crate) fn targets() -> Vec<(String, String)> {
-    with(|s| s.rules.iter().map(|r| (r.name.clone(), r.path.clone())).collect())
-}
-
 fn topology() -> Result<Vec<u64>, &'static str> {
     unsafe {
         if GetActiveProcessorGroupCount() != 1 {

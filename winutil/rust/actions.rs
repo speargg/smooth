@@ -156,10 +156,6 @@ impl Shell {
             4 => {
                 shortcut::wu_capture(self.h, false);
             }
-            5 | 6 => {
-                self.save();
-                PostMessageW(self.h, WM_APP + 218, id as _, 0);
-            }
             7 => {
                 shortcut::wu_capture(self.h, true);
             }
@@ -184,7 +180,7 @@ impl Shell {
             match id {
                 BACK => self.back(),
                 POWER => self.sleep(),
-                IMPORT | EXPORT if self.page == HOME => self.general(id - OVER),
+
                 _ if id >= OVER + 100 => self.navigate(id - OVER - 100),
                 _ => self.navigate(id - OVER),
             }

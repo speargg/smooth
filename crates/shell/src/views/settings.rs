@@ -115,10 +115,6 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
     if let Some(t) = tools.filter(|_| !finding) {
-        if t.home {
-            ui.icon_button(head.cut_right(36.), '\u{e898}', "Export settings", Act::WinUtil(winutil::EXPORT));
-            ui.icon_button(head.cut_right(36.), '\u{e896}', "Import settings", Act::WinUtil(winutil::IMPORT));
-        }
         if t.back {
             ui.icon_button(head.cut_right(36.), g::BACK, tr("Back"), Act::WinUtil(winutil::BACK));
         }
@@ -201,7 +197,6 @@ fn tool_label(id: i32) -> (char, &'static str) {
 }
 const TOOLS: &[(i32, &str, &str)] = &[
     (0, "Menu shortcut", "skrót klawiszowy hotkey"),
-    (0, "Import settings / Export settings", "backup kopia zapasowa reset to defaults"),
     (0, "M27Q X power", "shortcut wyłącz monitor"),
     (1, "Device icon", "move to top reset priority ikona urządzenia"),
     (1, "Battery devices", "2.4 GHz usb bluetooth device icon urządzenia bateria baterie"),
@@ -224,6 +219,7 @@ const TOOLS: &[(i32, &str, &str)] = &[
     (6, "Save folder", "output format JPG PNG zapis folder"),
     (6, "Screenshot", "capture region copy clipboard save hotkey zrzut ekranu"),
     (12, "Keep cursor at the same height", "mouse alignment 27 32 display mysz kursor wysokość monitor"),
+    (16, "Swap", "steam accounts switch konta"),
     (13, "Mixer", "audio volume sound mikser głośności"),
     (14, "Clipboard", "history copy paste schowek historia"),
     (15, "Remove sound", "mute wycisz usuń dźwięk"),
@@ -583,7 +579,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "home.remind_minutes",
             "home.ring",
         ],
-        Page::Quick => &["quick.tiles", "quick.percent", "quick.all_screens", "quick.chime", "quick.drives"],
+        Page::Quick => &["winutil.mixer_keys", "quick.tiles", "quick.percent", "quick.all_screens", "quick.chime", "quick.drives"],
         Page::Search => &[
             "search.engine",
             "search.files",
@@ -1026,7 +1022,7 @@ fn islands(l: &mut List) {
             l.switch(tr(&m.name), "", cfg.winutil.modules.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.modules, id))));
         }
         l.section(tr("Batteries of devices"));
-        l.pick("2.4 GHz", "", picks!(cfg.winutil.rings_only,winutil.rings_only; tr("Only rings")=>true,tr("Symbols too")=>false));
+        l.pick(tr("Devices"), "", picks!(cfg.winutil.rings_only,winutil.rings_only; tr("Only rings")=>true,tr("Symbols too")=>false));
         l.button(tr("Devices"), "WinUtil", tr("Open"), Act::WinUtil(1));
         for d in &st.receivers {
             let id = d.id.clone();
@@ -1186,6 +1182,13 @@ fn quick(l: &mut List) {
         }
     }
     l.toggle(tr("Sticks and disks to eject"), tr("A line for each one, only while it is plugged in"), st.cfg.quick.drives, |c| c.quick.drives ^= true);
+    l.section("Mixer");
+    for (i, label) in [tr("Open mixer"), tr("Mute microphones"), tr("Next audio output")].iter().enumerate() {
+        l.field(label, tr("Modifiers + letter or digit"), Field::MixerKey(i), ["Ctrl+Alt+M", "Ctrl+Alt+K", "Ctrl+Alt+O"][i]);
+    }
+    for d in st.sound.devices.iter().chain(&st.sound.inputs) {
+        l.field(&d.name, if st.sound.inputs.contains(d) { tr("Microphone") } else { tr("Sound") }, Field::Alias(device_key(&d.id)), tr("Custom name"));
+    }
     l.section(tr("Sliders"));
     l.toggle(tr("Show percentages"), "", st.cfg.quick.percent, |c| c.quick.percent ^= true);
     l.toggle(tr("One brightness slider for all screens"), "", st.cfg.quick.all_screens, |c| c.quick.all_screens ^= true);
@@ -1646,6 +1649,7 @@ mod tests {
             "bar.tray_order",
             "bar.by_tray",
             "bar.tray_hidden",
+            "winutil.aliases",
             "pill.words",
             "pill.quiet",
             "search.own",

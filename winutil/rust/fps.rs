@@ -266,33 +266,6 @@ pub(crate) extern "C" fn wu_fps_test() -> bool {
 fn profiles() {
     assert!(wu_fps_test())
 }
-pub fn capture(targets: &[(String, String, i32)]) -> Vec<(String, String, i32)> {
-    let Ok(api) = Session::open() else {
-        return vec![];
-    };
-    targets
-        .iter()
-        .filter_map(|(name, path, _)| {
-            let (cap, _) = transaction(&api, &name.encode_utf16().collect::<Vec<_>>(), &path.encode_utf16().collect::<Vec<_>>(), None).ok()?;
-            Some((name.clone(), path.clone(), cap as i32))
-        })
-        .collect()
-}
-pub fn restore(profiles: &[(String, String, i32)]) -> bool {
-    if profiles.is_empty() {
-        return true;
-    }
-    let Ok(api) = Session::open() else {
-        return false;
-    };
-    let mut ok = true;
-    for (name, path, cap) in profiles {
-        ok &= transaction(&api, &name.encode_utf16().collect::<Vec<_>>(), &path.encode_utf16().collect::<Vec<_>>(), Some((*cap).clamp(0, 1023) as u32)).is_ok();
-    }
-    ok
-}
-
-/// A session is scoped to one request and drops before returning to the UI.
 pub(crate) fn request(name: &str, path: &str, cap: Option<u32>) -> Result<(u32, u32)> {
     let s = Session::open().map_err(|_| 3)?;
     transaction(&s, &name.encode_utf16().collect::<Vec<_>>(), &path.encode_utf16().collect::<Vec<_>>(), cap)

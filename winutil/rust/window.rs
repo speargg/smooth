@@ -378,10 +378,6 @@ impl Shell {
                     self.hide();
                     return;
                 }
-                213 => {
-                    app::send(Event::Restart);
-                    return;
-                }
                 _ => return,
             },
         }
@@ -449,6 +445,7 @@ impl Shell {
                 return None;
             }
             WM_HOTKEY => match w {
+                0x5d10..=0x5d12 => app::send(Event::Popup([13, 17, 18][w - 0x5d10])),
                 0x5d01 => self.show(HOME, true),
                 0x5d02 => self.sleep(),
                 0x6a10.. => self.result(WM_APP + 21, (w - 0x6a10) / 2, if w.is_multiple_of(2) { 1 } else { -1 }),
@@ -505,13 +502,6 @@ pub unsafe extern "system" fn proc(h: HWND, msg: u32, w: usize, l: isize) -> isi
         return 0;
     }
     match msg.wrapping_sub(WM_APP) {
-        218 => {
-            if w == 5 {
-                backup::import(h)
-            } else {
-                backup::export(h)
-            }
-        }
         220 => {
             match page {
                 APPS => cpu_ui::click(h, w as _, l as _),

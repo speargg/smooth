@@ -10,8 +10,6 @@ use std::{
     ffi::{c_void, CString},
     thread::JoinHandle,
 };
-#[cfg(not(test))]
-use windows_sys::Win32::UI::Controls::*;
 #[repr(C)]
 #[derive(Default, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Mode {
@@ -45,20 +43,9 @@ struct Snapshot {
 }
 struct Display {
     name: String,
-    device: String,
     modes: Vec<Mode>,
     original: Snapshot,
     chosen: Snapshot,
-}
-#[derive(Clone, Debug)]
-pub struct Backup {
-    pub name: String,
-    pub device: String,
-    pub width: u32,
-    pub height: u32,
-    pub refresh: u32,
-    pub scaling: i32,
-    pub depth: i32,
 }
 const SCALING: [u32; 6] = [1, 2, 6, 5, 7, 3];
 // NV_DISPLAYCONFIG_PATH_INFO_V2, target and advanced V1. Retain the opaque
@@ -276,87 +263,12 @@ impl Api {
             if !modes.contains(&original.mode) {
                 modes.push(original.mode)
             }
-            list.push(Display { name, device, modes, original, chosen: original });
+            list.push(Display { name, modes, original, chosen: original });
         }
         list
     }
 }
-pub fn capture() -> Vec<Backup> {
-    let Some(api) = Api::open() else {
-        return vec![];
-    };
-    api.read()
-        .into_iter()
-        .map(|d| {
-            let s = d.original;
-            Backup { name: d.name, device: d.device, width: s.mode.width, height: s.mode.height, refresh: s.mode.refresh, scaling: s.scaling, depth: s.depth }
-        })
-        .collect()
-}
 const LIMIT: u32 = 15000;
-#[cfg(not(test))]
-unsafe extern "system" fn confirm_timer(h: HWND, msg: u32, time: usize, _: isize, _: isize) -> i32 {
-    if msg == TDN_TIMER as u32 && time >= LIMIT as usize {
-        SendMessageW(h, TDM_CLICK_BUTTON as u32, IDNO as _, 0);
-    }
-    0
-}
-#[cfg(test)]
-fn confirm() -> bool {
-    false
-}
-#[cfg(not(test))]
-fn confirm() -> bool {
-    let dialog = TASKDIALOGCONFIG {
-        cbSize: size_of::<TASKDIALOGCONFIG>() as _,
-        dwFlags: TDF_CALLBACK_TIMER | TDF_ALLOW_DIALOG_CANCELLATION,
-        pszWindowTitle: w!("WinUtil — imported monitor settings"),
-        pszMainInstruction: w!("Keep these display settings?"),
-        pszContent: w!("The previous display settings will be restored after 15 seconds unless you choose Yes."),
-        dwCommonButtons: TDCBF_YES_BUTTON | TDCBF_NO_BUTTON,
-        nDefaultButton: IDNO,
-        pfCallback: Some(confirm_timer),
-        ..Default::default()
-    };
-    let mut choice = 0;
-    unsafe { TaskDialogIndirect(&dialog, &mut choice, null_mut(), null_mut()) >= 0 && choice == IDYES }
-}
-pub fn restore(values: &[Backup]) -> bool {
-    if values.is_empty() {
-        return true;
-    }
-    let Some(api) = Api::open() else { return false };
-    let current = api.read();
-    let mut plan = vec![];
-    for b in values {
-        let Some(d) = current.iter().find(|d| d.device == b.device && d.name == b.name) else {
-            return false;
-        };
-        let mode = Mode { width: b.width, height: b.height, refresh: b.refresh };
-        if !d.modes.contains(&mode) {
-            return false;
-        }
-        let want = Snapshot { id: d.original.id, mode, scaling: b.scaling, depth: b.depth };
-        if want != d.original {
-            plan.push((d.original, want))
-        }
-    }
-    if plan.is_empty() {
-        return true;
-    }
-    let ok = plan.iter().all(|(_, want)| api.apply(*want));
-    drop(api);
-    if ok && confirm() {
-        return true;
-    }
-    if let Some(api) = Api::open() {
-        for (old, _) in plan {
-            api.apply(old);
-        }
-    }
-    false
-}
-
 const TIMER: usize = 0x5d31;
 const RESULT: u32 = WM_APP + 131;
 #[derive(Clone, Copy)]
@@ -424,9 +336,6 @@ struct State {
     status: &'static str,
 }
 thread_local! {static STATE:RefCell<State>=RefCell::new(State::default());}
-pub fn pending() -> bool {
-    STATE.with_borrow(State::pending)
-}
 impl State {
     fn pending(&self) -> bool {
         self.worker.is_some() || self.rollback.is_some()
@@ -636,7 +545,7 @@ pub(crate) extern "C" fn wu_monitor_choices_test() -> bool {
     let low = Mode { width: 1920, height: 1080, refresh: 240000 };
     let slower = Mode { refresh: 144000, ..low };
     let original = Snapshot { id: 42, mode, scaling: 1, depth: 8 };
-    let mut s = State { list: vec![Display { device: String::new(), name: String::new(), original, chosen: original, modes: vec![mode, low, slower] }], ..Default::default() };
+    let mut s = State { list: vec![Display { name: String::new(), original, chosen: original, modes: vec![mode, low, slower] }], ..Default::default() };
     if (Mode { refresh: 239760, ..mode }).hz() != "239.76 Hz" || mode.hz() != "240 Hz" {
         return false;
     }

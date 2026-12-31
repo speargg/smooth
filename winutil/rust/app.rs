@@ -10,12 +10,13 @@ pub struct Battery {
     pub charging: bool,
 }
 pub enum Event {
+    Popup(i32),
+    BatteryAlert(String, String, i32),
     Choices(i32, i32, Vec<String>, usize),
     Lighting(bool),
     Open(i32),
     Refresh,
     Closed,
-    Restart,
     Devices(Vec<Battery>),
     Notice(String, String),
 }
@@ -48,13 +49,7 @@ pub fn stop() {
         unsafe {
             history::shutdown();
         }
-        backup::apply_pending();
     }
-}
-pub fn restart() {
-    stop();
-    flyout::reset_panel();
-    initialize();
 }
 pub fn command(arg: &str) -> Option<i32> {
     if !arg.starts_with('/') {
@@ -67,7 +62,7 @@ unsafe fn diagnostic(arg: &str) -> Option<i32> {
     let test = |ok: bool, code| if ok { 0 } else { code };
     Some(match arg {
         "/video-shrink-self-test" => test(flyout::video::smoke(), 79),
-        "/settings-backup-self-test" => test(backup::self_test(), 72),
+
         "/monitor-sleep-test" => test(nvidia::M27QXHardwareSleepTest(), 72),
         "/led-apply" => led::apply_command(&flyout::file()),
         "/install-led-task" => test(led::install(), 24),
@@ -82,7 +77,7 @@ unsafe fn diagnostic(arg: &str) -> Option<i32> {
             0 => test(shot::self_test(), 27),
             s => s,
         },
-        "/self-test" => test(devices::battery::hid::wu_devices_test() && shortcut::wu_shortcut_test() && geometry::mouse::wu_mouse_test() && backup::self_test(), 10),
+        "/self-test" => test(devices::battery::hid::wu_devices_test() && shortcut::wu_shortcut_test() && geometry::mouse::wu_mouse_test(), 10),
         "/ui-preview" => test(flyout::preview(), 31),
         _ => return None,
     })

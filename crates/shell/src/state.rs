@@ -63,6 +63,9 @@ pub enum What {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quick {
+    Mix(u8),
+    Charge(Option<u64>),
+    Swap,
     Main,
     Tray,
     Wifi,
@@ -166,6 +169,8 @@ pub enum Tab {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
+    Alias(u64),
+    MixerKey(usize),
     Search,
     FolderName,
     Todo,
@@ -366,6 +371,8 @@ pub enum Act {
     AskForget(Option<String>),
     Forget(String),
     Output(String),
+    Endpoint(String),
+    Steam(u64),
     Mixer,
     Mute,
     MuteApp(String, bool),
@@ -480,6 +487,7 @@ pub struct Toast {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum To {
+    Battery(u64),
     /// Whoever sent it.
     Sender,
     /// The same, but it only flashed.
@@ -669,6 +677,8 @@ pub struct State {
     pub sound: os::audio::Sound,
     pub mixer: bool,
     pub net: os::net::Net,
+    pub charge_demo: bool,
+    pub steam: os::swap::Accounts,
     pub receivers: Vec<winutil::Battery>,
     pub battery: Option<os::power::Battery>,
     /// Not 0 while Windows saves energy, see `Ev::Saver`.
@@ -892,6 +902,8 @@ impl State {
             sound: Default::default(),
             mixer: false,
             net: Default::default(),
+            charge_demo: false,
+            steam: Default::default(),
             receivers: vec![],
             battery: None,
             saver: 0,
@@ -1513,6 +1525,18 @@ impl State {
     }
     pub fn unread(&self) -> usize {
         self.notes.len()
+    }
+}
+
+pub fn device_key(id: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    h.finish()
+}
+impl State {
+    pub fn audio_name<'a>(&'a self, d: &'a os::audio::Device) -> &'a str {
+        self.cfg.winutil.aliases.get(&d.id).map_or(&d.name, String::as_str)
     }
 }
 

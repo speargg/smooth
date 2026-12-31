@@ -62,6 +62,7 @@ pub(super) fn draw(ui: &mut Ui) {
                     ui.text(path, rect(q.x, q.y + 32., q.w, 20.), 12., 400, pal.dim);
                 }
             }
+            Draw::History(r, ref id) => super::quick::history(ui, area(r), id),
             Draw::Toggle(r, on) => ui.draw_toggle(area(r), 16., on),
             Draw::Box(r, q, i, w) => {
                 if w > 0. {

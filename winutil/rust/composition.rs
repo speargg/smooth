@@ -11,6 +11,7 @@ pub(crate) unsafe fn screenshot_gfx() -> Result<Rc<Gfx>> {
     HOST.with_borrow(|gfx| gfx.upgrade().map_or_else(Gfx::new, Ok))
 }
 pub enum Draw {
+    History(RECT, String),
     Program(RECT, String, String, bool, bool),
     Toggle(RECT, bool),
     Box(RECT, f32, usize, f32),

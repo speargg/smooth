@@ -15,7 +15,13 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 
 ## WinUtil in this fork
 
-Open Settings and use the Smooth and WinUtil logos to switch panels. Under General, choose which menu opens first. Under Islands, choose a position for WinUtil to reveal module pins and individual 2.4 GHz battery rings. Right-click a module or ring to manage pins. The device symbol follows WinUtil → Devices. Disconnecting a receiver leaves its pin saved.
+Open Settings and use the Smooth and WinUtil logos to switch panels. Under General, choose which menu opens first. Under Islands, choose a position for WinUtil to reveal module pins and individual battery rings. Right-click a module or ring to manage pins. The device symbol follows WinUtil → Devices. Disconnecting a receiver leaves its pin saved.
+
+Pin Mixer for output and microphone selection and per-app sliders. Click the microphone symbol to mute, or the name to select an input. Set local aliases and shortcuts under Smooth → Quick settings → Mixer. Combine Ctrl, Alt, Shift or Win with one letter or digit. Leave the field empty to disable the shortcut.
+
+Pin Devices for a battery overview, or click a pinned ring to see its week. WinUtil → Devices also shows the chart when you select a device. Readings are local in %LOCALAPPDATA%\WinUtil\Charge. Estimates require at least half an hour and a three-point drop without charging or long gaps. A GameBuds receiver is identified by its HID path, so changing USB ports can give it a new identity. USB cases have their own readings.
+
+Pin Swap to see local Steam accounts. Select a remembered account to ask Steam to exit, update the selected account in loginusers.vdf and AutoLoginUser, and restart the client. Smooth does not store passwords or Steam Guard secrets. Steam can ask you to sign in again. Swap will not force Steam to close.
 
 Smooth owns the taskbar, the tray, startup and all application updates. Close standalone WinUtil and disable its separate startup shortcut before moving over. The embedded tools use your existing local WinUtil preferences. Trial mode leaves WinUtil workers and global shortcuts off.
 

@@ -257,30 +257,24 @@ fn buds_id(path: &str, pid: u16) -> String {
 }
 fn steelseries(list: &[Hid], out: &mut Vec<Device>) {
     let dongles: Vec<_> = list.iter().filter(|v| v.vid == 0x1038 && matches!(v.pid, 0x230a | 0x2317) && (v.page == 0xffc0 || v.index == Some(3))).collect();
-    if dongles.is_empty() {
-        return;
-    }
-    let battery = list.iter().filter(|v| v.vid == 0x1038 && matches!(v.pid, 0x230c | 0x231a) && (v.page == 0xffc0 || v.index == Some(0))).find_map(|v| case(&v.buds(0xb7)?));
+    // A USB case is independent of the receiver. Its presence does not identify a pair.
+    let cases = list.iter().filter(|v| v.vid == 0x1038 && matches!(v.pid, 0x230c | 0x231a) && (v.page == 0xffc0 || v.index == Some(0)));
     for v in &dongles {
-        let levels = buds(&v.buds(0xb0).unwrap_or_default(), battery.filter(|_| dongles.len() == 1));
+        let levels = buds(&v.buds(0xb0).unwrap_or_default(), None);
+        let id = buds_id(&string(&v.path), v.pid);
         out.push(Device {
-            id: buds_id(&string(&v.path), v.pid),
-            name: if v.pid == 0x2317 { "SteelSeries Arctis GameBuds X" } else { "SteelSeries Arctis GameBuds" }.into(),
+            name: format!("GameBuds{} · {}", if v.pid == 0x2317 { " X" } else { "" }, &id[id.len() - 4..]),
+            id,
             transport: "2.4 GHz",
             provider: "SteelSeries HID",
             connected: levels.iter().any(|r| r.part == 0),
             levels,
         })
     }
-    if dongles.len() > 1 && battery.is_some() {
-        out.push(Device {
-            id: "hid:steelseries:gamebuds:case".into(),
-            name: "SteelSeries Arctis GameBuds Case".into(),
-            transport: "USB",
-            provider: "SteelSeries HID",
-            connected: true,
-            levels: buds(&[], battery),
-        })
+    for v in cases {
+        let Some(battery) = v.buds(0xb7).and_then(|b| case(&b)) else { continue };
+        let id = buds_id(&string(&v.path), v.pid);
+        out.push(Device { name: format!("Buds Case · {}", &id[id.len() - 4..]), id, transport: "USB", provider: "SteelSeries HID", connected: true, levels: buds(&[], Some(battery)) })
     }
 }
 

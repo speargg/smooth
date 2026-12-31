@@ -5,7 +5,7 @@ use crate::render::*;
 use std::cell::Cell;
 pub const REFRESH: u32 = WM_APP + 211;
 pub const HIDE: u32 = WM_APP + 212;
-pub const RESTART: u32 = WM_APP + 213;
+
 thread_local! {pub static MODAL:Cell<bool>=const{Cell::new(false)};}
 pub fn refresh(h: HWND, reset_scroll: bool) {
     unsafe {
@@ -17,16 +17,8 @@ pub fn hide(h: HWND) {
         SendMessageW(h, HIDE, 0, 0);
     }
 }
-pub fn restart(h: HWND) {
-    unsafe {
-        PostMessageW(h, RESTART, 0, 0);
-    }
-}
 pub fn modal(_: HWND, active: bool) {
     MODAL.set(active)
-}
-pub fn flush() {
-    crate::flyout::flush()
 }
 pub fn notice(h: HWND, title: &str, text: &str, flags: u32) {
     crate::flyout::notice(h, title, text, flags)
@@ -47,6 +39,7 @@ pub enum Style {
     Card,
     Field,
     Meter,
+    History,
     Segment,
 }
 use Style::*;
@@ -189,6 +182,9 @@ impl Item {
                 text(label, inset(r, 14, 0), 5, if !on && label == "Segoe UI" { 8 } else { 6 }, 0);
             }
             Card => fill(r, 14., if hover { 3 } else { 1 }),
+            History => {
+                crate::render::composition::record(crate::Draw::History(r, label.clone()));
+            }
             Meter => {
                 fill(r, 1.5, 5);
                 let end = r.left + (r.right - r.left) * self.pos.clamp(0, 100) / 100;

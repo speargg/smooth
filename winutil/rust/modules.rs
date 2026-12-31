@@ -31,10 +31,10 @@ pub(crate) struct Drag {
     pub pointer: i32,
 }
 const _: () = assert!(size_of::<Tile>() == 56 && size_of::<Hit>() == 32);
-pub(crate) const MODULE_COUNT: usize = 10;
+pub(crate) const MODULE_COUNT: usize = 11;
 pub(crate) const FOOTER_INDEX: usize = MODULE_COUNT * 4;
 pub(crate) const HIT_COUNT: usize = FOOTER_INDEX + 1;
-pub(crate) const IDS: [i32; MODULE_COUNT] = [1, 2, 3, 4, 5, 6, 12, 14, 13, 15];
+pub(crate) const IDS: [i32; MODULE_COUNT] = [1, 2, 3, 4, 5, 6, 12, 14, 13, 15, 16];
 const PITCH: i32 = 48;
 #[no_mangle]
 pub(crate) extern "C" fn ModuleName(id: i32) -> *const u16 {
@@ -49,6 +49,7 @@ pub(crate) extern "C" fn ModuleName(id: i32) -> *const u16 {
         13 => w!("Mixer"),
         14 => w!("Clipboard"),
         15 => w!("Video Shrink"),
+        16 => w!("Swap"),
         _ => w!(""),
     }
 }
@@ -65,6 +66,7 @@ pub(crate) extern "C" fn ModuleGlyph(id: i32) -> *const u16 {
         13 => w!("\u{E9E9}"),
         14 => w!("\u{E77F}"),
         15 => w!("\u{E714}"),
+        16 => w!("\u{E8AB}"),
         _ => w!(""),
     }
 }

@@ -54,6 +54,8 @@ impl Shell {
             let d = &self.devices[i];
             p.section(&d.name);
             p.hint(format!("{}   ·   {}", d.transport, d.provider));
+            p.add(rect(18, p.y, 342, p.y + 128), 0, Style::History, &d.id, false);
+            p.gap(138);
             p.button(11, "Move to top");
             p.gap(8);
             p.section("Device icon");

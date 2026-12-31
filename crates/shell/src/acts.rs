@@ -136,11 +136,12 @@ impl App {
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::SettingsMenu => self.settings_menu(Some(at.monitor)),
             Act::ToolChoice(page, id, index, item) => winutil::select(page, id, index, &item),
+            Act::WinUtil(16) => self.open(What::Quick(Quick::Swap), Some(at.monitor), None),
             Act::WinUtil(page) => {
                 if self.run.trial || self.run.hands_off {
                     self.say("WinUtil", tr("That did not work"));
                 } else {
-                    if matches!(page, winutil::BACK | winutil::POWER | winutil::IMPORT | winutil::EXPORT) {
+                    if matches!(page, winutil::BACK | winutil::POWER) {
                         winutil::open(page)
                     } else {
                         self.open(What::Settings(Page::WinUtil(page)), Some(at.monitor), None);
@@ -613,6 +614,19 @@ impl App {
                 (self.st.wifi_open, self.st.wifi_forget) = (None, None);
                 self.dirty |= topic::VIEW;
                 let _ = self.to.net.send(net::Cmd::Forget(ssid));
+            }
+            Act::Endpoint(id) => {
+                let _ = self.to.audio.send(audio::Cmd::Device(id));
+                self.open(What::Quick(Quick::Mix(0)), Some(at.monitor), None)
+            }
+            Act::Steam(id) => {
+                self.close(true);
+                let link = self.link.clone();
+                std::thread::spawn(move || {
+                    if let Err(message) = smooth_platform::swap::switch(id) {
+                        link.send(crate::jobs::Msg::WinUtil(winutil::Event::Notice("Swap".into(), tr(message).into())))
+                    }
+                });
             }
             Act::Output(id) => {
                 self.st.sound.device.clone_from(&id);
@@ -1101,7 +1115,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
+            Field::MixerKey(_) | Field::Alias(_) | Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -1112,6 +1126,18 @@ impl App {
             Field::FolderName => {
                 if let Some(id) = self.st.start_folder().map(|f| f.id) {
                     self.arrange(|p| p.rename(id, &t));
+                }
+            }
+            Field::MixerKey(i) => self.set(|c| c.winutil.mixer_keys[i] = t),
+            Field::Alias(key) => {
+                if let Some(id) = self.st.sound.devices.iter().chain(&self.st.sound.inputs).find(|d| device_key(&d.id) == key).map(|d| d.id.clone()) {
+                    self.set(|c| {
+                        if t.is_empty() {
+                            c.winutil.aliases.remove(&id);
+                        } else {
+                            c.winutil.aliases.insert(id, t);
+                        }
+                    });
                 }
             }
             Field::Name => self.set(|c| c.general.name = t),

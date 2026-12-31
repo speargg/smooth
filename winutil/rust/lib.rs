@@ -4,6 +4,7 @@ use windows_sys::{
     Win32::{Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW, UI::WindowsAndMessaging::*},
 };
 mod audio;
+pub mod charge;
 mod clip;
 mod devices;
 pub fn watch_batteries(on: bool) {
@@ -32,7 +33,7 @@ pub unsafe extern "C" fn winutil_window(instance: HINSTANCE, proc: WNDPROC, icon
 pub unsafe extern "C" fn winutil_clipboard() {
     flyout::open_clipboard()
 }
-mod backup;
+
 mod cpu;
 mod cpu_ui;
 mod display;
@@ -70,20 +71,20 @@ pub fn modules() -> &'static [ModuleInfo] {
 }
 #[test]
 fn pin_targets_are_unique() {
-    assert_eq!(modules().len(), 10);
+    assert_eq!(modules().len(), 11);
     for m in modules() {
         assert!(!m.name.is_empty() && m.glyph != '•' && m.id != 11);
         assert_eq!(modules().iter().filter(|n| n.id == m.id).count(), 1);
     }
 }
-pub use app::{command, restart, start, stop, Battery, Event};
+pub use app::{command, start, stop, Battery, Event};
 
 pub use flyout::{commands, editing, hide, input, open, preview_page, video_active, video_drop, view, Input, View, BACK, MODULES, POWER};
 
 pub use render::composition::Draw;
 pub use windows_sys::Win32::Foundation::RECT as Bounds;
 
-pub use flyout::{select, EXPORT, IMPORT};
+pub use flyout::{mixer_keys, select};
 pub use led::configure as configure_lighting;
 
 pub use flyout::{content_height, scrolled, take_scroll};

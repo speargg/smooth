@@ -3,6 +3,16 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.10.0
+
+- In Settings → Islands, place WinUtil on the bar and pin Mixer, Devices or Swap. You can also pin a battery on its own.
+- Mixer opens with your speakers and microphone side by side. Click either name to change devices, the microphone symbol to mute microphones, or an app icon to mute that app. Drag its slider to change the volume.
+- In Quick settings → Mixer, give devices shorter names and choose shortcuts to open Mixer, mute microphones and cycle outputs. Type a combination such as Ctrl+Alt+M and press Enter. Clear the field to remove it.
+- Devices shows battery rings and a week of local readings. Click a device or a pinned ring for its chart. Hover over the ring for an estimate once the battery has drained enough. Click a low battery alert to open the chart.
+- GameBuds receivers have distinct labels, and USB cases appear separately. Bluetooth devices with the same name can now keep separate histories.
+- Swap lists accounts saved by Steam. Choose a remembered account to restart Steam and switch. Close any running game first. Steam handles sign-in and Steam Guard.
+- Removed WinUtil settings import and export. Existing settings stay in place.
+
 ## 0.9.2
 
 - Open Modules from WinUtil Home. Import and export are in the header. Set or clear the M27Q X shortcut in one row. Brightness stays in Monitor and battery controls stay in Devices.

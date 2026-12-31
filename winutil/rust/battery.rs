@@ -81,6 +81,15 @@ fn bluetooth_level(percent: Option<u8>, combined: Option<u8>) -> Option<Reading>
     let percent = percent.or_else(|| combined.map(|v| if v > 100 { v - 100 } else { v }))?;
     Reading::new(0, percent, combined.map(|v| v > 100))
 }
+unsafe fn container(set: &Set, d: &SP_DEVINFO_DATA, id: &str) -> String {
+    let mut value = [0u8; 16];
+    let (mut kind, mut len) = (0, 0);
+    if SetupDiGetDevicePropertyW(set.0, d, &DEVPKEY_Device_ContainerId, &mut kind, value.as_mut_ptr(), 16, &mut len, 0) != 0 && kind == DEVPROP_TYPE_GUID && len == 16 && value != [0; 16] {
+        format!("bt:{:032x}", u128::from_le_bytes(value))
+    } else {
+        id.into()
+    }
+}
 unsafe fn bluetooth() -> Vec<Device> {
     const PERCENT: DEVPROPKEY = DEVPROPKEY { fmtid: GUID::from_u128(0x104ea319_6ee2_4701_bd47_8ddbf425bbe5), pid: 2 };
     const LIFE: DEVPROPKEY = DEVPROPKEY { fmtid: GUID::from_u128(0x49cd1f76_5626_4b17_a4e8_18b4aa1a2213), pid: 10 };
@@ -111,12 +120,33 @@ unsafe fn bluetooth() -> Vec<Device> {
             continue;
         };
         let name = text(&set, &d, DEVPKEY_Device_FriendlyName).or_else(|| text(&set, &d, DEVPKEY_Device_DeviceDesc)).unwrap_or_else(|| "Bluetooth device".into());
-        let key = name.to_lowercase();
+        let key = container(&set, &d, &id);
         if found.get(&key).is_none_or(|old| !old.levels[0].known && level.known) {
-            found.insert(key, Device::single(id, &name, "Bluetooth", "Windows", Some(level)));
+            found.insert(key.clone(), Device::single(key, &name, "Bluetooth", "Windows", Some(level)));
         }
     }
-    found.into_values().collect()
+    let mut devices: Vec<_> = found.into_values().collect();
+    distinguish(&mut devices);
+    devices
+}
+fn distinguish(devices: &mut [Device]) {
+    let mut counts = HashMap::new();
+    for d in devices.iter() {
+        *counts.entry(d.name.to_lowercase()).or_insert(0) += 1;
+    }
+    for d in devices {
+        if counts[&d.name.to_lowercase()] > 1 {
+            let tag = d.id.bytes().fold(0u16, |v, b| v.wrapping_mul(31).wrapping_add(b as u16));
+            d.name = format!("{tag:04X} · {}", d.name);
+        }
+    }
+}
+#[test]
+fn same_name_distinct_devices() {
+    let mut pair = ["bt:1", "bt:2"].map(|id| Device::single(id.into(), "GameBuds", "Bluetooth", "Windows", Reading::main(42, false)));
+    distinguish(&mut pair);
+    assert_ne!(pair[0].name, pair[1].name);
+    assert_ne!(pair[0].id, pair[1].id);
 }
 #[derive(Default)]
 struct State {
@@ -191,6 +221,13 @@ impl State {
 extern "C" fn scan() {
     let mut next = unsafe { bluetooth() };
     hid::scan(&mut next);
+    for d in next.iter().filter(|d| d.connected) {
+        if let Some(v) = d.levels.iter().find(|r| r.part == 0).or_else(|| d.levels.iter().min_by_key(|r| r.percent)) {
+            if (0..=100).contains(&v.percent) {
+                crate::charge::record(&d.id, v.percent as u8, v.known && v.charging)
+            }
+        }
+    }
     STATE.lock().unwrap().publish(next)
 }
 #[no_mangle]

@@ -160,7 +160,6 @@ pub(crate) struct Reading {
     pub device: String,
     pub label: String,
     pub value: i32,
-    pub monitor: HMONITOR,
     pub primary: bool,
 }
 pub(crate) fn snapshot() -> Vec<Reading> {
@@ -177,7 +176,7 @@ pub(crate) fn snapshot() -> Vec<Reading> {
             if m.primary {
                 label.push_str(" (Primary)")
             }
-            Reading { device: m.device, label, value: level(m.handle, 0x10, None).unwrap_or(-1), monitor: m.handle, primary: m.primary }
+            Reading { device: m.device, label, value: level(m.handle, 0x10, None).unwrap_or(-1), primary: m.primary }
         })
         .collect()
 }
@@ -189,30 +188,6 @@ pub(crate) extern "C" fn wu_snapshot(ctx: usize, add: Add) {
     for m in snapshot() {
         add(ctx, wide(&m.device).as_ptr(), wide(&m.label).as_ptr(), m.value, m.primary)
     }
-}
-#[repr(C)]
-struct Backup {
-    device: *const u16,
-    dl: usize,
-    label: *const u16,
-    ll: usize,
-    value: i32,
-}
-#[no_mangle]
-unsafe extern "C" fn wu_restore_display(data: *const Backup, count: usize) -> bool {
-    if count == 0 {
-        return true;
-    }
-    let _guard = DDC.lock().unwrap();
-    let current = snapshot();
-    let mut ok = true;
-    for b in std::slice::from_raw_parts(data, count) {
-        let device = read(b.device, b.dl);
-        let label = read(b.label, b.ll);
-        let target = current.iter().find(|m| m.device == device && m.label == label && m.value >= 0);
-        ok &= (0..=100).contains(&b.value) && target.is_some_and(|m| level(m.monitor, 0x10, Some(b.value)).is_some());
-    }
-    ok
 }
 enum Job {
     Refresh(usize, u32, extern "C" fn(usize, u32, bool)),
@@ -367,20 +342,4 @@ pub(crate) fn power_mode() -> i32 {
         }
     }
     mode
-}
-pub fn capture() -> Vec<(String, String, i32)> {
-    let _guard = DDC.lock().unwrap();
-    snapshot().into_iter().map(|d| (d.device, d.label, d.value)).collect()
-}
-pub fn restore(values: &[(String, String, i32)]) -> bool {
-    if values.is_empty() {
-        return true;
-    }
-    let _guard = DDC.lock().unwrap();
-    let current = snapshot();
-    let mut ok = true;
-    for (device, label, v) in values {
-        ok &= (0..=100).contains(v) && current.iter().find(|m| m.device == *device && m.label == *label && m.value >= 0).is_some_and(|m| level(m.monitor, 0x10, Some(*v)).is_some());
-    }
-    ok
 }

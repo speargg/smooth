@@ -639,7 +639,13 @@ fn utilities(f: &mut Flow, st: &State) {
         f.add(32., |ui, r| {
             ui.p.icon(m.glyph, r, 17., c.text);
             let name = tr(&m.name);
-            let spot = ui.spot(r, name, 12., Act::WinUtil(m.id));
+            let act = match m.id {
+                1 => Act::Toggle(What::Quick(Quick::Charge(None))),
+                13 => Act::Toggle(What::Quick(Quick::Mix(0))),
+                16 => Act::Toggle(What::Quick(Quick::Swap)),
+                _ => Act::WinUtil(m.id),
+            };
+            let spot = ui.spot(r, name, 12., act);
             spot.tip = Some(name.into());
             spot.alt = right();
         });
@@ -662,8 +668,8 @@ fn utilities(f: &mut Flow, st: &State) {
             if !cfg.rings_only {
                 ui.p.icon(d.icon, r, 13., c.text)
             }
-            let title = format!("{} · {}", d.name, percent(remaining));
-            let spot = ui.spot(r, &title, 14., Act::WinUtil(1));
+            let title = super::quick::remaining(d);
+            let spot = ui.spot(r, &title, 14., Act::Toggle(What::Quick(Quick::Charge(Some(device_key(id))))));
             spot.tip = Some(title);
             spot.alt = right();
         });

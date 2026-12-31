@@ -596,6 +596,7 @@ impl App {
         if !a.run.trial && !a.run.hands_off {
             let link = a.link.clone();
             winutil::start(&a.gfx, move |event| link.send(Msg::WinUtil(event)));
+            winutil::mixer_keys(&a.st.cfg.winutil.mixer_keys);
         }
         a.watch_sources();
         a.refresh_apps();
@@ -819,7 +820,7 @@ impl App {
             self.player_watch = player;
         }
         let mixing = match self.panel() {
-            Some(What::Quick(Quick::Sound)) => true,
+            Some(What::Quick(Quick::Sound | Quick::Mix(_))) => true,
             Some(What::Quick(Quick::Main)) => self.st.mixer,
             Some(What::Home) => self.st.cfg.home.media && self.st.track.is_some(),
             Some(What::Player) => true,
@@ -1395,7 +1396,7 @@ impl App {
     }
     /// The rings for batteries hear at once who comes and goes. What is left in them is read now and then, while they are seen.
     fn look_at_devices(&mut self) {
-        let pins = !self.st.cfg.winutil.devices.is_empty() && self.visible && !self.game && self.shows(|i| i == Island::WinUtil);
+        let pins = (!self.st.cfg.winutil.devices.is_empty() || self.st.cfg.winutil.modules.contains(&1)) && self.visible && !self.game && self.shows(|i| i == Island::WinUtil);
         let choosing = matches!(self.panel(), Some(What::Settings(Page::Islands))) && self.st.cfg.bar.zone(Island::WinUtil).is_some();
         winutil::watch_batteries(pins || choosing);
         let on = self.st.cfg.status.devices && self.visible;
@@ -1580,6 +1581,30 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::WinUtil(event) => match event {
+                winutil::Event::BatteryAlert(id, name, p) => {
+                    self.say(if p == 100 { tr("Fully charged") } else { tr("Low battery") }, &format!("{name} · {p}%"));
+                    if let Some(t) = &mut self.st.toast {
+                        t.to = To::Battery(device_key(&id));
+                    }
+                }
+                winutil::Event::Popup(17) => {
+                    let _ = self.to.audio.send(audio::Cmd::ToggleMic);
+                }
+                winutil::Event::Popup(18) => {
+                    let sound = &st.sound;
+                    if !sound.devices.is_empty() {
+                        let i = sound.devices.iter().position(|d| d.id == sound.device).map_or(0, |i| (i + 1) % sound.devices.len());
+                        let _ = self.to.audio.send(audio::Cmd::Device(sound.devices[i].id.clone()));
+                    }
+                }
+                winutil::Event::Popup(id) => {
+                    let q = if id == 16 { Quick::Swap } else { Quick::Mix(0) };
+                    if matches!(self.panel(),Some(What::Quick(v)) if *v==q) {
+                        self.close(true)
+                    } else {
+                        self.open(What::Quick(q), None, None)
+                    }
+                }
                 winutil::Event::Lighting(install) => {
                     self.close(false);
                     winutil::configure_lighting(install);
@@ -1599,10 +1624,6 @@ impl App {
                     if matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) {
                         self.close(false)
                     }
-                }
-                winutil::Event::Restart => {
-                    self.close(false);
-                    winutil::restart();
                 }
                 winutil::Event::Refresh => {
                     if matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) {
@@ -2748,6 +2769,7 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
+            What::Quick(Quick::Mix(_) | Quick::Swap | Quick::Charge(_)) => Island::WinUtil,
             What::Weather | What::Calendar | What::Quick(_) => Island::Status,
             What::Start if floats(&self.st, &what) => Island::Apps,
             What::Windows(_) => Island::Apps,
@@ -2759,7 +2781,7 @@ impl App {
                 return Some(s.island(island).unwrap_or_else(|| s.anchor(&self.st)));
             }
             // Keyboard shortcuts and deeper Quick settings pages use the same button as a click.
-            let target = if matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
+            let target = if island != Island::WinUtil && matches!(what, What::Quick(_)) { &What::Quick(Quick::Main) } else { &what };
             let Some(bar) = s.surface(Slot::Bar(island)).or_else(|| s.surface(Slot::Bar(Island::Pill))) else { return Some(s.anchor(&self.st)) };
             let button = bar.page.out.spots.iter().find(|b| matches!(&b.act, Act::Toggle(w) if w == target));
             Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
@@ -2823,7 +2845,7 @@ impl App {
     fn watch(&mut self, panel: Option<&What>) {
         let main = matches!(panel, Some(What::Quick(Quick::Main)));
         let has = |t| main && self.st.cfg.quick.tiles.contains(&t);
-        let microphones = has(Tile::Microphones);
+        let microphones = has(Tile::Microphones) || matches!(panel, Some(What::Quick(Quick::Mix(_))));
         let net = net::Watch { hotspot: has(Tile::Hotspot), vpn: has(Tile::Vpn) || matches!(panel, Some(What::Quick(Quick::Vpn))) };
         if std::mem::replace(&mut self.microphones, microphones) != microphones {
             let _ = self.to.audio.send(audio::Cmd::WatchMicrophones(microphones));
@@ -2870,6 +2892,10 @@ impl App {
                 let _ = self.to.power.send(power::Pick::Refresh);
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {
+                    Quick::Swap => self.st.steam = os::swap::accounts(),
+                    Quick::Mix(_) => {
+                        let _ = self.to.audio.send(audio::Cmd::Refresh);
+                    }
                     Quick::Wifi | Quick::Bluetooth => {
                         self.forget_password();
                         self.after(Tick::Rescan, 0);
@@ -2903,6 +2929,12 @@ impl App {
             What::Settings(_) => {
                 self.st.drafts.remove(&Field::Find);
                 let c = &self.st.cfg;
+                for (i, key) in c.winutil.mixer_keys.iter().enumerate() {
+                    self.st.drafts.insert(Field::MixerKey(i), TextBox::new(key));
+                }
+                for (id, name) in &c.winutil.aliases {
+                    self.st.drafts.insert(Field::Alias(device_key(id)), TextBox::new(name));
+                }
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Words, &c.pill.words), (Field::Engine, &c.search.own), (Field::Github, &c.feeds.github)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
@@ -3040,7 +3072,12 @@ impl App {
     }
     /// Whether this is already open, in any of its variants.
     pub fn is_open(&self, w: &What, monitor: isize) -> bool {
-        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && (p.what == *w || matches!((&p.what, w), (What::Quick(_), What::Quick(_)))))
+        self.shown.panel.as_ref().is_some_and(|p| {
+            p.monitor == monitor
+                && (p.what == *w
+                    || matches!((&p.what, w), (What::Quick(Quick::Mix(_)), What::Quick(Quick::Mix(_))))
+                    || matches!((&p.what,w),(What::Quick(a),What::Quick(b)) if !matches!(a,Quick::Mix(_)|Quick::Swap|Quick::Charge(_)) && !matches!(b,Quick::Mix(_)|Quick::Swap|Quick::Charge(_))))
+        })
     }
 
     // Things that happen to the user.
@@ -3563,6 +3600,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.winutil.mixer_keys != now.winutil.mixer_keys {
+            winutil::mixer_keys(&now.winutil.mixer_keys);
+        }
         if was.home.pinned_player != now.home.pinned_player {
             let _ = self.to.media.send(media::Cmd::Pin(now.home.pinned_player.clone()));
         }
