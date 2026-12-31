@@ -351,6 +351,11 @@ pub struct WinUtil {
     pub aliases: std::collections::BTreeMap<String, String>,
     pub mixer_keys: [String; 3],
     pub device_names: std::collections::BTreeMap<String, String>,
+    pub battery_limits: std::collections::BTreeMap<String, u8>,
+    pub mixer_hidden: Vec<String>,
+    pub mixer_pins: Vec<String>,
+    pub playing_only: bool,
+    pub private_logins: bool,
     pub steam_order: Vec<u64>,
     pub steam_stars: Vec<u64>,
 }
@@ -376,6 +381,11 @@ fn winutil_pins_roundtrip() {
     assert_eq!(cfg.winutil.modules, [15]);
     WinUtil::toggle(&mut cfg.winutil.devices, "hid:receiver".into());
     cfg.winutil.device_names.insert("hid:receiver".into(), "GameBuds".into());
+    cfg.winutil.battery_limits.insert("hid:receiver".into(), 20);
+    cfg.winutil.playing_only = true;
+    cfg.winutil.private_logins = true;
+    cfg.winutil.mixer_hidden = vec!["line".into()];
+    cfg.winutil.mixer_pins = vec!["radio.exe".into(), "browser.exe".into()];
     cfg.winutil.steam_order = vec![44, 22, 33];
     cfg.winutil.steam_stars = vec![22];
     cfg.winutil.default_menu = true;

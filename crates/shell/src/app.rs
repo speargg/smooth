@@ -57,6 +57,7 @@ fn measure_every(on_bar: bool, opened: bool, game: bool, looks: u32) -> Option<u
 /// Things that happen at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tick {
+    ModuleMotion,
     Minute,
     Second,
     /// The next second on the clock of the bar.
@@ -906,6 +907,24 @@ impl App {
 
     fn tick(&mut self, t: Tick) {
         match t {
+            Tick::ModuleMotion => {
+                let st = &mut self.st;
+                st.ring_progress = (st.ring_progress + 0.055).min(1.);
+                if st.closing_drawer {
+                    st.drawer_progress = (st.drawer_progress - 0.11).max(0.);
+                    if st.drawer_progress == 0. {
+                        st.mix_open = None;
+                        st.closing_drawer = false;
+                        st.drawer_progress = 1.;
+                    }
+                } else {
+                    st.drawer_progress = (st.drawer_progress + 0.11).min(1.);
+                }
+                self.dirty |= topic::VIEW;
+                if st.ring_progress < 1. || st.drawer_progress < 1. || st.closing_drawer {
+                    self.after(Tick::ModuleMotion, 16);
+                }
+            }
             Tick::StartGroup => self.arm_start_group(),
             Tick::Minute => {
                 let was = std::mem::replace(&mut self.st.now, util::local_now());
@@ -1397,7 +1416,8 @@ impl App {
     /// The rings for batteries hear at once who comes and goes. What is left in them is read now and then, while they are seen.
     fn look_at_devices(&mut self) {
         let pins = (!self.st.cfg.winutil.devices.is_empty() || self.st.cfg.winutil.modules.contains(&1)) && self.visible && !self.game && self.shows(|i| i == Island::WinUtil);
-        let choosing = matches!(self.panel(), Some(What::Settings(Page::Islands))) && self.st.cfg.bar.zone(Island::WinUtil).is_some();
+        let choosing = matches!(self.panel(), Some(What::Settings(Page::WinUtil(1)) | What::Quick(Quick::Charge(_))));
+        winutil::battery_limits(&self.st.cfg.winutil.battery_limits);
         winutil::watch_batteries(pins || choosing);
         let on = self.st.cfg.status.devices && self.visible;
         if on != self.devices.watched {
@@ -1593,9 +1613,10 @@ impl App {
                 }
                 winutil::Event::Popup(18) => {
                     let sound = &st.sound;
-                    if !sound.devices.is_empty() {
-                        let i = sound.devices.iter().position(|d| d.id == sound.device).map_or(0, |i| (i + 1) % sound.devices.len());
-                        let _ = self.to.audio.send(audio::Cmd::Device(sound.devices[i].id.clone()));
+                    let outputs: Vec<_> = sound.devices.iter().filter(|d| !st.cfg.winutil.mixer_hidden.contains(&d.id)).collect();
+                    if !outputs.is_empty() {
+                        let i = outputs.iter().position(|d| d.id == sound.device).map_or(0, |i| (i + 1) % outputs.len());
+                        let _ = self.to.audio.send(audio::Cmd::Device(outputs[i].id.clone()));
                     }
                 }
                 winutil::Event::Popup(id) => {
@@ -2813,8 +2834,39 @@ impl App {
         if fresh || was || matches!(what, What::Settings(_)) {
             self.st.mix_open = None;
             self.st.device_detail = None;
+            self.st.closing_drawer = false;
+            self.st.drawer_progress = 1.;
+            self.st.ring_progress = 1.;
+            if self.st.moves() && matches!(what, What::Quick(Quick::Charge(None)) | What::Settings(Page::WinUtil(1))) {
+                self.st.ring_progress = 0.;
+                self.after(Tick::ModuleMotion, 16);
+            }
             if matches!(what, What::Quick(Quick::Swap) | What::Settings(Page::WinUtil(16))) {
                 self.st.steam = os::swap::accounts();
+                let mut missing = Vec::new();
+                for user in &self.st.steam.list {
+                    let path = self.st.steam.avatar(user.id);
+                    let key = format!("{FACE}{path}");
+                    if self.st.icons.borrow().get(&key).is_some_and(Option::is_some) {
+                        continue;
+                    }
+                    if std::path::Path::new(&path).is_file() {
+                        self.st.icons.borrow_mut().remove(&key);
+                    } else {
+                        self.st.icons.borrow_mut().insert(key.clone(), None);
+                        missing.push((key, user.id));
+                    }
+                }
+                if !missing.is_empty() {
+                    let link = self.link.clone();
+                    util::thread("Steam avatars", move || {
+                        for (key, id) in missing {
+                            if let Some(p) = os::swap::missing_avatar(id) {
+                                link.send(Msg::Icon(key, Some(p)));
+                            }
+                        }
+                    });
+                }
                 self.st.swap_sort = 0;
                 self.st.swap_search = false;
                 self.st.drafts.remove(&Field::SwapSearch);
@@ -3611,6 +3663,9 @@ impl App {
         }
         self.unsaved.config = true;
         self.after(Tick::Save, 400);
+        if was.winutil.battery_limits != now.winutil.battery_limits {
+            winutil::battery_limits(&now.winutil.battery_limits);
+        }
         if was.winutil.mixer_keys != now.winutil.mixer_keys {
             winutil::mixer_keys(&now.winutil.mixer_keys);
         }

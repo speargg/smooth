@@ -43,6 +43,7 @@ pub enum Grab {
         drag: Option<String>,
         pin: Option<Tile>,
         take: Option<u64>,
+        sortable: Option<RowKey>,
     },
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
@@ -248,6 +249,21 @@ impl App {
                     self.grab = Grab::Start { win: h, slot, icon };
                     self.dirty |= topic::SEARCH;
                     self.drag_pin(n, x, y);
+                }
+            }
+            Grab::Press { slot, sortable: Some(source), button: Button::Left, x: px, y: py, .. } => {
+                let target = self.screens[n]
+                    .hit(&self.st, x, y)
+                    .and_then(|(dest, p)| {
+                        if dest != *slot || (x - px).hypot(y - py) < 5. {
+                            return None;
+                        }
+                        self.screens[n].spot(dest, p?)?.0.act.sortable()
+                    })
+                    .filter(|t| t != source && std::mem::discriminant(t) == std::mem::discriminant(source));
+                if target != self.st.drop_row {
+                    self.st.drop_row = target;
+                    self.dirty |= topic::VIEW;
                 }
             }
             Grab::Press { slot, place, x: px, y: py, drag, button, .. } => {
@@ -798,7 +814,21 @@ impl App {
                     Act::StartTile(tile) => Some(tile.clone()),
                     _ => None,
                 };
-                Grab::Press { win: h, slot, place, label: spot.label.clone(), window: window_of(&spot.act), button, shift: win::held(VK_SHIFT), x, y, drag, pin, take: spot.take }
+                Grab::Press {
+                    win: h,
+                    slot,
+                    place,
+                    label: spot.label.clone(),
+                    window: window_of(&spot.act),
+                    button,
+                    shift: win::held(VK_SHIFT),
+                    x,
+                    y,
+                    drag,
+                    pin,
+                    sortable: spot.act.sortable(),
+                    take: spot.take,
+                }
             }
         };
     }
@@ -841,13 +871,24 @@ impl App {
         }
         let monitor = self.screens[n].m.id;
         let grab = std::mem::replace(&mut self.grab, Grab::None);
+        if self.st.drop_row.take().is_some() {
+            self.dirty |= topic::VIEW;
+        }
         win::capture(None);
         match grab {
-            Grab::Press { win, slot, place, label, window, button: b, shift, pin, .. } if win == h && b == button => {
+            Grab::Press { win, slot, place, label, window, button: b, shift, pin, sortable, .. } if win == h && b == button => {
                 self.squeeze(n, slot, false);
                 self.feel(n, slot, place, None);
                 let hit = self.screens[n].hit(&self.st, x, y);
                 let Some((spot, from)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.clone(), r)) else { return };
+                if let (Some(source), Some((dest, Some(p)))) = (sortable, hit) {
+                    if dest == slot && p != place && button == Button::Left {
+                        if let Some(target) = self.screens[n].spot(slot, p).and_then(|(s, _)| s.act.sortable()) {
+                            self.reorder(source, target);
+                        }
+                        return;
+                    }
+                }
                 // The page may have changed in the meantime; then this is a different button.
                 if hit != Some((slot, Some(place))) || spot.label != label || window_of(&spot.act) != window {
                     return;
@@ -920,6 +961,9 @@ impl App {
     }
     /// The button was released where we could not see it.
     pub fn let_go(&mut self) {
+        if self.st.drop_row.take().is_some() {
+            self.dirty |= topic::VIEW;
+        }
         match std::mem::replace(&mut self.grab, Grab::None) {
             Grab::None => {}
             Grab::Press { win, slot, place, .. } => {
@@ -1157,6 +1201,29 @@ impl App {
             self.later(Tick::Rested, 100);
         }
     }
+    fn reorder(&mut self, from: RowKey, to: RowKey) {
+        fn relocate<T: PartialEq>(order: &mut Vec<T>, from: T, to: T) {
+            if let (Some(i), Some(j)) = (order.iter().position(|v| *v == from), order.iter().position(|v| *v == to)) {
+                let item = order.remove(i);
+                order.insert(j, item);
+            }
+        }
+        match (from, to) {
+            (RowKey::Device(a), RowKey::Device(b)) => {
+                let find = |k| self.st.receivers.iter().find(|d| device_key(&d.id) == k);
+                if let (Some(a), Some(b)) = (find(a), find(b)) {
+                    winutil::move_device(&a.id, &b.id);
+                }
+            }
+            (RowKey::Steam(a), RowKey::Steam(b)) => {
+                let mut ids = self.st.steam.ordered(&self.st.cfg.winutil.steam_order);
+                relocate(&mut ids, a, b);
+                self.set(|c| c.winutil.steam_order = ids);
+            }
+            (RowKey::Mixer(a), RowKey::Mixer(b)) => self.set(|c| relocate(&mut c.winutil.mixer_pins, a, b)),
+            _ => {}
+        }
+    }
     fn wheel(&mut self, h: isize, turn: win::Wheel, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
@@ -1180,6 +1247,15 @@ impl App {
         let act = place.filter(|_| matches!(slot, Slot::Bar(_))).and_then(|p| self.screens[n].spot(slot, p)).map(|(s, _)| &s.act);
         match act {
             // The program may turn something itself while the pointer is on its icon.
+            Some(Act::Toggle(What::Quick(Quick::Mix))) => {
+                self.turned += turn.delta;
+                let steps = self.turned / 60;
+                self.turned %= 60;
+                if steps != 0 {
+                    self.volume(steps);
+                }
+                return;
+            }
             Some(Act::Tray(_)) => return,
             Some(act) if act.app().is_some() && self.st.cfg.bar.wheel != Wheel::Nothing => {
                 let (id, monitor) = (act.app().cloned().unwrap_or_default(), self.screens[n].m.id);

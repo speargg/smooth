@@ -77,6 +77,7 @@ pub enum Quick {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
+    SteamProfile(u64),
     SteamSort,
     ToolChoices(i32, i32, Vec<String>, usize),
     App(String),
@@ -247,6 +248,22 @@ impl Act {
 }
 
 /// What happens when something is clicked.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RowKey {
+    Device(u64),
+    Steam(u64),
+    Mixer(String),
+}
+impl Act {
+    pub fn sortable(&self) -> Option<RowKey> {
+        match self {
+            Act::DeviceDetail(id) => Some(RowKey::Device(*id)),
+            Act::SteamRow(id) => Some(RowKey::Steam(*id)),
+            Act::MixRow(exe) => Some(RowKey::Mixer(exe.clone())),
+            _ => None,
+        }
+    }
+}
 #[derive(Clone)]
 pub enum Act {
     ToolChoice(i32, i32, usize, String),
@@ -377,11 +394,13 @@ pub enum Act {
     Output(String),
     Endpoint(String),
     MixDrawer(bool),
+    RangeDays(u8),
     DeviceDetail(u64),
     DeviceControl(String, i32),
     SwapSort(u8),
     SwapSearch,
-    SteamMove(u64, bool),
+    SteamRow(u64),
+    MixRow(String),
     SteamStar(u64),
     Steam(u64),
     Mixer,
@@ -688,6 +707,11 @@ pub struct State {
     pub sound: os::audio::Sound,
     pub mixer: bool,
     pub net: os::net::Net,
+    pub drop_row: Option<RowKey>,
+    pub range_days: u8,
+    pub ring_progress: f32,
+    pub drawer_progress: f32,
+    pub closing_drawer: bool,
     pub mix_open: Option<bool>,
     pub device_detail: Option<u64>,
     pub swap_sort: u8,
@@ -917,6 +941,11 @@ impl State {
             sound: Default::default(),
             mixer: false,
             net: Default::default(),
+            drop_row: None,
+            range_days: 7,
+            ring_progress: 1.,
+            drawer_progress: 1.,
+            closing_drawer: false,
             mix_open: None,
             device_detail: None,
             swap_sort: 0,

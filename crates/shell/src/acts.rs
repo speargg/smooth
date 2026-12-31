@@ -615,12 +615,32 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::Forget(ssid));
             }
             Act::MixDrawer(mic) => {
-                self.st.mix_open = if self.st.mix_open == Some(mic) { None } else { Some(mic) };
+                if self.st.moves() {
+                    if self.st.mix_open == Some(mic) {
+                        self.st.closing_drawer ^= true;
+                    } else {
+                        self.st.mix_open = Some(mic);
+                        self.st.drawer_progress = 0.;
+                        self.st.closing_drawer = false;
+                    }
+                    self.after(Tick::ModuleMotion, 16);
+                } else {
+                    self.st.mix_open = if self.st.mix_open == Some(mic) { None } else { Some(mic) };
+                }
                 self.dirty |= topic::VIEW;
             }
             Act::Endpoint(id) => {
                 let _ = self.to.audio.send(audio::Cmd::Device(id));
-                self.st.mix_open = None;
+                if self.st.moves() {
+                    self.st.closing_drawer = true;
+                    self.after(Tick::ModuleMotion, 16);
+                } else {
+                    self.st.mix_open = None;
+                }
+                self.dirty |= topic::VIEW;
+            }
+            Act::RangeDays(days) => {
+                self.st.range_days = days;
                 self.dirty |= topic::VIEW;
             }
             Act::DeviceDetail(key) => {
@@ -644,14 +664,7 @@ impl App {
                 self.dirty |= topic::VIEW;
             }
             Act::SteamStar(id) => self.set(|c| smooth_core::config::WinUtil::toggle(&mut c.winutil.steam_stars, id)),
-            Act::SteamMove(id, up) => {
-                let mut order = self.st.steam.ordered(&self.st.cfg.winutil.steam_order);
-                if let Some(i) = order.iter().position(|v| *v == id) {
-                    let j = if up { i.saturating_sub(1) } else { (i + 1).min(order.len() - 1) };
-                    order.swap(i, j);
-                    self.set(|c| c.winutil.steam_order = order);
-                }
-            }
+            Act::SteamRow(_) | Act::MixRow(_) => {}
             Act::Steam(id) => {
                 self.close(true);
                 let link = self.link.clone();

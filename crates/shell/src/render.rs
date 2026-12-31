@@ -433,11 +433,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         "mix-open" | "settings-mix" => {
             st.mix_open = Some(false);
+            if let Some(session) = st.sound.sessions.first() {
+                st.sound.peaks.insert(session.exe.clone(), 56);
+                st.cfg.winutil.mixer_pins.push(session.exe.clone());
+            }
             st.sound.muted = true;
             st.sound.quiet = Some(true);
             st.sound.devices[0].name = "Headset (Wireless)".into();
             st.sound.devices[1].name = "Speakers (Desk)".into();
-            st.sound.devices.push(os::audio::Device { id: "screen".into(), name: "Monitor (HDMI)".into(), headphones: false });
+            st.sound.devices.push(os::audio::Device { id: "screen".into(), name: "Monitor (HDMI)".into(), headphones: false, display: true });
             if name == "settings-mix" {
                 winutil::preview_page(13);
                 What::Settings(Page::WinUtil(13))
@@ -446,7 +450,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         "mix-popup" => What::Quick(Quick::Mix),
-        "charge" | "charge-week" | "charge-three" | "settings-rings" => {
+        "charge" | "charge-week" | "charge-three" | "settings-rings" | "settings-battery" => {
             st.receivers = vec![
                 winutil::Battery { id: "demo1".into(), name: "Mouse".into(), icon: '\u{e962}', percent: Some(72), charging: false },
                 winutil::Battery { id: "demo2".into(), name: "Headset".into(), icon: '\u{e7f6}', percent: Some(15), charging: false },
@@ -457,7 +461,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             if matches!(name, "settings-rings" | "charge-three") {
                 st.receivers.push(winutil::Battery { id: "demo3".into(), name: "Keyboard".into(), icon: '\u{e765}', percent: Some(45), charging: false });
             }
-            if name == "settings-rings" {
+            if name == "settings-battery" {
+                st.device_detail = Some(device_key("demo2"));
+                st.charge_demo = true;
+            }
+            if matches!(name, "settings-rings" | "settings-battery") {
                 winutil::preview_page(1);
                 What::Settings(Page::WinUtil(1))
             } else {
@@ -1127,9 +1135,10 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         source: Some(1),
         sources: 3,
     });
-    let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h };
+    let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h, display: false };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
+        peaks: Default::default(),
         input: "mic".into(),
         input_volume: 0.68,
         inputs: vec![dev("mic", "Desk mic (USB)", false)],

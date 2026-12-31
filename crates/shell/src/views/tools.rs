@@ -14,7 +14,7 @@ pub(super) fn draw(ui: &mut Ui) {
     let k = fit(ui.p.area().w + LEFT + 26.);
     let at = |x: f32| (x - LEFT) * k;
     let area = |r: RECT| rect(at(r.left as f32), r.top as f32 - 66., (r.right - r.left) as f32 * k, (r.bottom - r.top) as f32);
-    let pal = &ui.c;
+    let pal = ui.c;
     let (top, bottom) = ui.p.visible_rows();
     let ops = winutil::commands((top.floor() as i32 + 66, bottom.ceil() as i32 + 66));
     let c = [

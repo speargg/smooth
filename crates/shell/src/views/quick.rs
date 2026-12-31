@@ -924,7 +924,7 @@ fn sessions(ui: &mut Ui, mut a: Rect) {
 fn popup_height(st: &State, q: Quick) -> Option<f32> {
     Some(match q {
         Quick::Mix => mix_height(st),
-        Quick::Charge(Some(_)) => 204.,
+        Quick::Charge(Some(_)) => 260.,
         Quick::Charge(None) => 146.,
         Quick::Swap => swap_height(st, false).clamp(150., 510.),
         _ => return None,
@@ -940,11 +940,20 @@ fn mixer_devices(st: &State, mic: bool) -> (&[smooth_platform::audio::Device], &
         (&st.sound.devices, &st.sound.device)
     }
 }
+fn drawer_full(st: &State) -> f32 {
+    st.mix_open.map_or(0., |mic| mixer_devices(st, mic).0.iter().filter(|d| !st.cfg.winutil.mixer_hidden.contains(&d.id)).count().max(1) as f32 * 38. + 60.)
+}
 fn drawer_height(st: &State) -> f32 {
-    st.mix_open.map_or(0., |mic| mixer_devices(st, mic).0.len().max(1) as f32 * 38. + 60.)
+    drawer_full(st) * (1. - (1. - st.drawer_progress).powi(3))
+}
+fn mix_sessions(st: &State) -> Vec<&smooth_platform::audio::Session> {
+    let prefs = &st.cfg.winutil;
+    let mut list = st.sound.sessions.iter().filter(|s| !prefs.playing_only || s.playing).collect::<Vec<_>>();
+    list.sort_by_key(|s| prefs.mixer_pins.iter().position(|id| id == &s.exe).unwrap_or(usize::MAX));
+    list
 }
 pub(super) fn mix_height(st: &State) -> f32 {
-    62. + drawer_height(st) + 42. * st.sound.sessions.len().max(1) as f32
+    62. + drawer_height(st) + 42. * mix_sessions(st).len().max(1) as f32
 }
 fn device_face<'a>(st: &'a State, d: Option<&'a smooth_platform::audio::Device>, mic: bool) -> (char, &'a str, &'a str) {
     let Some(d) = d else { return (if mic { g::MIC } else { g::SPEAKER }, tr("Not connected"), "") };
@@ -955,7 +964,7 @@ fn device_face<'a>(st: &'a State, d: Option<&'a smooth_platform::audio::Device>,
         g::MIC
     } else if d.headphones || lower.contains("headset") || lower.contains("buds") {
         g::HEADPHONES
-    } else if lower.contains("hdmi") || lower.contains("display") || lower.contains("nvidia") {
+    } else if d.display || lower.contains("monitor") || lower.contains("hdmi") || lower.contains("display") || lower.contains("nvidia") {
         '\u{e7f4}'
     } else {
         g::SPEAKER
@@ -971,6 +980,12 @@ fn mix_slider(ui: &mut Ui, mut line: Rect, label: &str, v: f32, muted: bool, act
     let x = line.x + 7. + (line.w - 14.) * v;
     ui.p.fill(rect(line.x, line.cy() - 2.5, line.w, 5.), 2.5, c.track);
     ui.p.fill(rect(line.x, line.cy() - 2.5, x - line.x, 5.), 2.5, if muted { c.faint } else { smooth_core::color::rgb(0x508ef6) });
+    if let Slide::App(exe) = &action {
+        let peak = ui.st.sound.peaks.get(exe).copied().unwrap_or_default() as f32 / 100.;
+        if peak > 0. && !muted {
+            ui.p.fill(rect(line.x, line.cy() - 1.5, (x - line.x) * peak, 3.), 1.5, smooth_core::color::rgb(0x6aefbc));
+        }
+    }
     ui.p.circle(x, line.cy() + 1., 8.5, smooth_core::color::Color::BLACK.alpha(0.18));
     ui.p.circle(x, line.cy(), 7.5, smooth_core::color::Color::WHITE);
     let spot = ui.spot(line.center(line.w - 14., 26.), label, 0., Act::Slide(action));
@@ -1041,12 +1056,15 @@ pub(super) fn mix(ui: &mut Ui, mut a: Rect) {
     if let Some(mic) = st.mix_open {
         let (devices, selected) = mixer_devices(st, mic);
         let drawer = a.cut_top(drawer_height(st));
+        let devices = devices.iter().filter(|d| !st.cfg.winutil.mixer_hidden.contains(&d.id)).collect::<Vec<_>>();
+        let before = ui.out.spots.len();
+        ui.p.clip(drawer);
         ui.plate(drawer, 12., c.card);
-        let mut inner = drawer.inset(5., 4.);
+        let mut inner = rect(drawer.x, drawer.y, drawer.w, drawer_full(st)).inset(5., 4.);
         if devices.is_empty() {
             ui.center(tr("Not connected"), inner.cut_top(38.), 13., 500, c.dim);
         }
-        for d in devices {
+        for &d in &devices {
             let row = inner.cut_top(38.);
             let on = d.id == selected;
             if on {
@@ -1072,19 +1090,24 @@ pub(super) fn mix(ui: &mut Ui, mut a: Rect) {
         inner.cut_top(4.);
         ui.p.fill(inner.cut_top(1.), 0., c.line);
         let mut line = inner.inset(4., 0.);
-        let (glyph, _, _) = device_face(st, devices.iter().find(|d| d.id == selected), mic);
+        let (glyph, _, _) = device_face(st, devices.iter().copied().find(|d| d.id == selected), mic);
         ui.p.icon(glyph, line.cut_left(34.), 17., c.dim);
         if mic {
             mix_slider(ui, line, tr("Microphone"), sound.input_volume, sound.quiet == Some(true), Slide::InputVolume)
         } else {
             mix_slider(ui, line, tr("Volume"), sound.volume, sound.muted, Slide::Volume)
         }
+        ui.p.unclip();
+        if st.drawer_progress < 1. || st.closing_drawer {
+            ui.out.spots.truncate(before);
+        }
     }
     a.cut_top(6.);
-    if sound.sessions.is_empty() {
+    let sessions = mix_sessions(st);
+    if sessions.is_empty() {
         ui.center(tr("Nothing is playing"), a, 13., 400, c.dim);
     }
-    for s in &sound.sessions {
+    for s in sessions {
         let mut line = a.cut_top(42.).inset(8., 0.);
         let name = if s.exe.is_empty() { tr("System sounds").into() } else { st.app_name(&s.exe) };
         let icon = line.cut_left(34.).center(26., 26.);
@@ -1095,7 +1118,14 @@ pub(super) fn mix(ui: &mut Ui, mut a: Rect) {
         }
         let b = ui.spot(icon, &name, 9., Act::MuteApp(s.exe.clone(), !s.muted));
         b.tip = Some(name.clone());
+        b.alt = Act::Set(std::rc::Rc::new({
+            let exe = s.exe.clone();
+            move |c| smooth_core::config::WinUtil::toggle(&mut c.winutil.mixer_pins, exe.clone())
+        }));
         b.role = Role::Toggle(s.muted);
+        if st.cfg.winutil.mixer_pins.contains(&s.exe) {
+            ui.p.circle(icon.right() - 1., icon.y + 2., 3., c.accent);
+        }
         if s.muted {
             ui.p.fill(icon, 8., c.solid.alpha(0.68));
             ui.p.icon(g::MUTE, icon, 16., c.bad);
@@ -1113,37 +1143,89 @@ pub(super) fn remaining(d: &winutil::Battery) -> String {
         format!("{p}%")
     }
 }
-pub(super) fn history(ui: &Ui, mut a: Rect, id: &str) {
+fn last_charge(data: &[winutil::charge::Point]) -> Option<u64> {
+    data.iter().enumerate().rev().find(|&(i, p)| p.2 || i > 0 && p.1 >= data[i - 1].1.saturating_add(3)).map(|(_, p)| p.0)
+}
+pub(super) fn history(ui: &mut Ui, mut a: Rect, id: &str) {
     let c = ui.c;
     ui.plate(a, 14., c.card);
     a = a.inset(14., 9.);
+    let top = a.cut_top(30.);
+    let days = ui.st.range_days;
+    let items = [(1, "24 h"), (7, "7 d"), (30, "30 d")].map(|(n, t)| (t.to_string(), n == days, Act::RangeDays(n)));
+    ui.segments(top.center(192., 30.), &items);
     let labels = a.cut_bottom(20.);
     a.cut_bottom(6.);
     a.cut_top(5.);
+    let now = winutil::charge::now();
+    let span = u64::from(days) * 86400;
+    let last = labels.columns(5, 0.);
+    for (i, r) in last.into_iter().enumerate() {
+        let back = span * (4 - i as u64) / 4;
+        let label = if i == 4 {
+            tr("now").into()
+        } else if days == 1 {
+            format!("−{} h", back / 3600)
+        } else {
+            let date = ui.st.today().add(-((back as i64 - ui.st.now.rem_euclid(86400) + 86399) / 86400));
+            format!("{:02}.{:02}", date.d, date.m)
+        };
+        ui.center(&label, r, 11., 500, c.dim);
+    }
+    let data = winutil::charge::points(id);
+    let mut buckets = [None; 169];
+    for &(time, p, _) in &data {
+        let age = now.saturating_sub(time);
+        if age <= span {
+            buckets[168 - (age * 168 / span) as usize] = Some(p as f32 / 100.);
+        }
+    }
+    let parts = if ui.st.charge_demo && id == "demo2" { vec![(1, 15), (2, 23), (3, 68)] } else { winutil::parts(id) }
+        .into_iter()
+        .map(|(part, p)| {
+            format!(
+                "{} {p}%",
+                match part {
+                    1 => "L",
+                    2 => "R",
+                    _ => tr("Case"),
+                }
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("   ");
+    if !parts.is_empty() {
+        ui.center(&parts, a.cut_top(21.), 12., 600, c.text);
+    }
+    let mut info = Vec::new();
+    if let Some(t) = last_charge(&data) {
+        let local = ui.st.now - now.saturating_sub(t) as i64;
+        let date = ui.st.today().add(local.div_euclid(86400) - ui.st.now.div_euclid(86400));
+        let elapsed = format!("{:02}.{:02} {:02}:{:02}", date.d, date.m, local.rem_euclid(86400) / 3600, local.rem_euclid(3600) / 60);
+        info.push(tr("Last charge: {}").replace("{}", &elapsed));
+    }
+    if let Some(hours) = winutil::charge::hours(id) {
+        info.push(tr("~{}h remaining").replace("{}", &hours.to_string()));
+    }
+    if !info.is_empty() {
+        let all = info.join(" · ");
+        if ui.p.measure(&all, 11., 500) > a.w {
+            for text in info.iter().rev() {
+                ui.center(text, a.cut_bottom(18.), 11., 500, c.dim);
+            }
+        } else {
+            ui.center(&all, a.cut_bottom(23.), 11., 500, c.dim);
+        }
+    }
     for y in [a.y, a.cy(), a.bottom()] {
         ui.p.fill(rect(a.x, y, a.w, 1.), 0., c.line);
     }
-    for (i, r) in labels.columns(7, 0.).into_iter().enumerate() {
-        let day = ui.st.today().add(i as i64 - 6);
-        ui.center(smooth_core::i18n::weekday_short(day.weekday()), r, 11., 500, if i == 6 { c.text } else { c.dim });
-    }
-    let now = winutil::charge::now();
-    let current_hour = ui.st.now.rem_euclid(86400) as usize / 3600;
-    let today = 144 + current_hour;
-    let data = winutil::charge::points(id);
-    let mut buckets = [None; 168];
-    for (time, p, _) in data {
-        let back = now.saturating_sub(time) / 3600;
-        if back <= today as u64 {
-            buckets[today - back as usize] = Some(p as f32 / 100.);
-        }
-    }
     if ui.st.charge_demo {
-        for (i, p) in buckets.iter_mut().enumerate().take(today + 1) {
+        for (i, p) in buckets.iter_mut().enumerate() {
             *p = Some(if i < 52 { 0.48 - (i / 18) as f32 * 0.06 } else { 1.0 - ((i - 52) / 24) as f32 * 0.07 });
         }
     }
-    let step = a.w / 167.;
+    let step = a.w / 168.;
     let mut series = Vec::new();
     for (i, v) in buckets.into_iter().chain([None]).enumerate() {
         if let Some(p) = v {
@@ -1179,9 +1261,7 @@ fn charge(ui: &mut Ui, mut a: Rect, key: Option<u64>) {
             ui.right(&pct(d), h.cut_right(64.), 19., 600, color(d));
             ui.text(st.receiver_name(d), h, 14., 600, c.text);
             a.cut_top(6.);
-            history(ui, a.cut_top(124.), &d.id);
-            let detail = if d.charging || winutil::charge::hours(&d.id).is_some() { remaining(d) } else { tr("Last 7 days").into() };
-            ui.text(&detail, a.inset(10., 0.), 12., 500, c.dim);
+            history(ui, a, &d.id);
         } else {
             ui.center(tr("Not connected"), a, 13., 500, c.dim);
         }
@@ -1205,6 +1285,9 @@ pub(super) fn battery_tile(ui: &mut Ui, mut tile: Rect, d: &winutil::Battery, se
     let on = settings && st.device_detail == Some(key);
     if settings {
         ui.plate(tile, 16., if on { c.raised } else { c.card });
+        if st.drop_row == Some(RowKey::Device(key)) {
+            ui.p.stroke(tile.inset(1., 1.), 16., 2., c.accent);
+        }
         tile = tile.inset(8., 6.);
     }
     let mut r = tile;
@@ -1217,7 +1300,7 @@ pub(super) fn battery_tile(ui: &mut Ui, mut tile: Rect, d: &winutil::Battery, se
         Some(20..=49) => c.warn,
         _ => c.good,
     };
-    ui.p.ring(circle.cx(), circle.cy(), radius, 6., d.percent.unwrap_or_default() as f32 / 100., color, c.track);
+    ui.p.ring(circle.cx(), circle.cy(), radius, 6., d.percent.unwrap_or_default() as f32 / 100. * (1. - (1. - st.ring_progress).powi(3)), color, c.track);
     ui.p.icon(d.icon, circle, 22., c.text);
     ui.center(&d.percent.map_or("—".into(), |v| format!("{v}%")), r.cut_top(28.), 21., 600, c.text);
     let font = if ui.p.measure(name, 13., 500) > r.w { 11. } else { 13. };
@@ -1233,13 +1316,17 @@ fn steam_list(st: &State, settings: bool) -> Vec<&smooth_platform::swap::User> {
         .steam
         .list
         .iter()
-        .filter(|u| settings || Some(u.id) != st.steam.active && (search.is_empty() || u.persona.to_lowercase().contains(&search) || u.login.to_lowercase().contains(&search)))
+        .filter(|u| {
+            settings
+                || Some(u.id) != st.steam.active
+                    && (search.is_empty() || account_name(u, prefs.private_logins).to_lowercase().contains(&search) || !prefs.private_logins && u.login.to_lowercase().contains(&search))
+        })
         .collect::<Vec<_>>();
     if settings || st.swap_sort == 0 {
         let order = st.steam.ordered(&prefs.steam_order);
         list.sort_by_key(|u| order.iter().position(|&id| u.id == id));
     } else if st.swap_sort == 2 {
-        list.sort_by_cached_key(|u| u.persona.to_lowercase());
+        list.sort_by_cached_key(|u| account_name(u, prefs.private_logins).to_lowercase());
     }
     if !settings && st.swap_sort == 0 && prefs.steam_order.is_empty() {
         list.sort_by_key(|u| !prefs.steam_stars.contains(&u.id));
@@ -1265,10 +1352,13 @@ fn face(ui: &Ui, u: &smooth_platform::swap::User, r: Rect) {
     } else {
         let color = smooth_core::color::Color::from_hsl((u.id % 360) as f32, 0.42, 0.36);
         ui.p.fill(r, r.w * 0.26, color);
-        ui.center(&u.login.chars().take(1).collect::<String>().to_uppercase(), r, r.h * 0.47, 600, smooth_core::color::Color::WHITE);
+        ui.center(&account_name(u, ui.st.cfg.winutil.private_logins).chars().take(1).collect::<String>().to_uppercase(), r, r.h * 0.47, 600, smooth_core::color::Color::WHITE);
     }
 }
-fn account_name(u: &smooth_platform::swap::User) -> &str {
+fn account_name(u: &smooth_platform::swap::User, private: bool) -> &str {
+    if private && (u.persona.is_empty() || u.persona.eq_ignore_ascii_case(&u.login)) {
+        return "Steam";
+    }
     if u.persona.is_empty() {
         &u.login
     } else {
@@ -1287,6 +1377,9 @@ fn last_seen(t: u64) -> String {
         _ => format!("{} w", hours / 168),
     }
 }
+fn profile_color(id: u64) -> smooth_core::color::Color {
+    smooth_core::color::Color::from_hsl(((id % 360) * 137 % 360) as f32, 0.65, 0.4)
+}
 pub(super) fn swap(ui: &mut Ui, mut a: Rect, settings: bool) {
     use smooth_core::color::{rgb, Color};
     let (st, c) = (ui.st, ui.c);
@@ -1296,24 +1389,16 @@ pub(super) fn swap(ui: &mut Ui, mut a: Rect, settings: bool) {
     }
     if let Some(u) = st.steam.list.iter().find(|u| Some(u.id) == st.steam.active) {
         let card = a.cut_top(82.);
-        let tint = avatar(st, u)
-            .and_then(|b| {
-                let pixels = b.bgra.as_chunks::<4>().0.iter().step_by(5).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect::<Vec<_>>();
-                smooth_core::color::accent(&pixels)
-            })
-            .unwrap_or(rgb(0x8752bd));
-        let (h, _, _) = tint.hsl();
-        let color = Color::from_hsl(h, 0.70, 0.40);
+        let color = profile_color(u.id);
         let base = rgb(0x18181b);
         ui.p.fill_gradient(card, 12., &[(0., base.mix(color, 0.74)), (1., base.mix(color, 0.21))], true);
         ui.p.stroke(card.inset(0.5, 0.5), 12., 1., Color::WHITE.alpha(0.09));
         let mut t = card.inset(13., 0.);
         face(ui, u, t.cut_left(54.).center(54., 54.));
         t.cut_left(13.);
-        ui.text(account_name(u), rect(t.x, t.cy() - 24., t.w, 25.), 18., 600, Color::WHITE);
-        ui.p.circle(t.x + 3.5, t.cy() + 12., 3.5, rgb(0x32c871));
-        ui.text(&u.login, rect(t.x + 13., t.cy() + 1., t.w - 13., 22.), 13., 500, Color::WHITE.alpha(0.76));
-        ui.spot(card, account_name(u), 12., Act::Url("steam://open/main".into())).tip = Some(tr("Signed in").into());
+        ui.text(account_name(u, st.cfg.winutil.private_logins), rect(t.x, t.cy() - 24., t.w, 25.), 18., 600, Color::WHITE);
+        ui.text(if st.cfg.winutil.private_logins { tr("Signed in") } else { &u.login }, rect(t.x, t.cy() + 1., t.w, 22.), 13., 500, Color::WHITE.alpha(0.76));
+        ui.spot(card, account_name(u, st.cfg.winutil.private_logins), 12., Act::Url("steam://open/main".into())).alt = Act::Open(What::Menu(Menu::SteamProfile(u.id)));
     }
     if settings {
         a.cut_top(12.);
@@ -1339,26 +1424,29 @@ pub(super) fn swap(ui: &mut Ui, mut a: Rect, settings: bool) {
     if list.is_empty() {
         ui.center(tr("Nothing found"), a.cut_top(52.), 13., 400, c.dim);
     }
-    for (i, u) in list.iter().enumerate() {
+    for u in list {
         let row = a.cut_top(60.);
         let mut t = row.inset(9., 0.);
-        let name = account_name(u);
+        let name = account_name(u, st.cfg.winutil.private_logins);
         let star = st.cfg.winutil.steam_stars.contains(&u.id);
+        let color = profile_color(u.id);
+        let card = row.inset(0., 2.);
+        ui.p.fill_gradient(card, 10., &[(0., color.alpha(0.36)), (1., color.alpha(0.07))], true);
+        let menu = Act::Open(What::Menu(Menu::SteamProfile(u.id)));
         if settings {
-            for (can, up) in [(i + 1 < list.len(), false), (i > 0, true)] {
-                let button = t.cut_right(34.).center(32., 32.);
-                if can {
-                    ui.icon_button(button, if up { g::UP } else { g::DOWN }, if up { tr("Move up") } else { tr("Move down") }, Act::SteamMove(u.id, up));
-                }
+            ui.spot(card, name, 10., Act::SteamRow(u.id)).alt = menu;
+            if st.drop_row == Some(RowKey::Steam(u.id)) {
+                ui.p.stroke(card.inset(1., 1.), 10., 2., c.accent);
             }
+            ui.p.icon('\u{e700}', t.cut_right(30.), 14., c.dim);
             let mark = t.cut_right(38.).center(32., 32.);
             ui.p.icon(if star { '\u{e735}' } else { '\u{e734}' }, mark, 15., if star { c.warn } else { c.dim });
             ui.spot(mark, name, 8., Act::SteamStar(u.id)).role = Role::Toggle(star);
         } else {
             let action = if u.remembered { Act::Steam(u.id) } else { Act::Url("steam://open/main".into()) };
             let spot = ui.spot(row, name, 9., action);
-            spot.alt = Act::SteamStar(u.id);
-            spot.tip = Some(u.login.clone());
+            spot.alt = menu;
+            spot.tip = (!st.cfg.winutil.private_logins).then(|| u.login.clone());
             ui.right(&last_seen(u.time), t.cut_right(44.), 12., 500, c.faint);
         }
         face(ui, u, t.cut_left(36.).center(36., 36.));
@@ -1369,10 +1457,12 @@ pub(super) fn swap(ui: &mut Ui, mut a: Rect, settings: bool) {
             ui.p.icon('\u{e735}', rect(top.x + w + 4., top.y, 15., top.h), 11., rgb(0xffc654));
             top.w -= 20.;
         }
+        if st.cfg.winutil.private_logins && u.remembered {
+            top.y = t.cy() - 11.;
+        }
         ui.text(name, top, 15., 600, c.text);
-        ui.text(if !u.remembered { tr("Sign in to Steam first") } else { &u.login }, rect(t.x, t.cy() + 1., t.w, 20.), 13., 500, c.dim);
-        if i + 1 < list.len() {
-            ui.p.fill(rect(row.x + 9., row.bottom() - 0.5, row.w - 18., 1.), 0., c.line);
+        if !st.cfg.winutil.private_logins || !u.remembered {
+            ui.text(if !u.remembered { tr("Sign in to Steam first") } else { &u.login }, rect(t.x, t.cy() + 1., t.w, 20.), 13., 500, c.dim);
         }
     }
 }
@@ -1425,6 +1515,31 @@ mod tests {
         for d in &st.receivers {
             assert!(out.spots.iter().any(|b| matches!(b.act,Act::Open(What::Quick(Quick::Charge(Some(k)))) if k==device_key(&d.id))));
         }
+    }
+    #[test]
+    fn mixer_filters_and_pins() {
+        let mut st = crate::ui::tests::state();
+        st.sound.sessions = ["a", "b", "c"].map(|exe| smooth_platform::audio::Session { exe: exe.into(), volume: 0.6, muted: false, playing: exe != "b" }).to_vec();
+        st.cfg.winutil.mixer_pins = vec!["b".into(), "c".into()];
+        let order = |s: &State| mix_sessions(s).iter().map(|s| s.exe.clone()).collect::<Vec<_>>();
+        assert_eq!(order(&st), ["b", "c", "a"]);
+        st.cfg.winutil.playing_only = true;
+        assert_eq!(order(&st), ["c", "a"]);
+        st.mix_open = Some(false);
+        st.sound.devices = ["a", "b"].map(|id| smooth_platform::audio::Device { id: id.into(), ..Default::default() }).to_vec();
+        let full = mix_height(&st);
+        st.cfg.winutil.mixer_hidden.push("a".into());
+        assert_eq!(mix_height(&st), full - 38.);
+        st.drawer_progress = 0.;
+        assert_eq!(mix_height(&st), 146.);
+    }
+    #[test]
+    fn private_account_and_charge() {
+        let u = smooth_platform::swap::User { login: "private".into(), ..Default::default() };
+        assert_eq!(account_name(&u, true), "Steam");
+        assert_eq!(account_name(&u, false), "private");
+        assert_eq!(last_charge(&[(1, 60, false), (2, 61, false)]), None);
+        assert_eq!(last_charge(&[(1, 80, false), (2, 84, true), (3, 82, false)]), Some(2));
     }
     #[test]
     fn mixer_keeps_volume_and_tray_in_place() {

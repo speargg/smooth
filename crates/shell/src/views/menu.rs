@@ -281,6 +281,15 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             v.extend([i(g::TASK_VIEW, tr("Task View"), Act::TaskView), None, i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands)))]);
             v
         }
+        Menu::SteamProfile(id) => {
+            let star = st.cfg.winutil.steam_stars.contains(id);
+            vec![
+                i(g::WINDOW, tr("Open profile"), Act::Url(format!("https://steamcommunity.com/profiles/{id}"))),
+                i(g::COPY, &format!("{} SteamID", tr("Copy")), Act::Copy(id.to_string())),
+                None,
+                i(if star { '\u{e735}' } else { '\u{e734}' }, if star { tr("Remove from favorites") } else { tr("Add to favorites") }, Act::SteamStar(*id)),
+            ]
+        }
         Menu::SteamSort => {
             let custom = !st.cfg.winutil.steam_order.is_empty() || !st.cfg.winutil.steam_stars.is_empty();
             let current = if !custom && st.swap_sort == 0 { 1 } else { st.swap_sort };

@@ -51,7 +51,9 @@ impl Handle {
         }
     }
 }
+#[derive(Default)]
 struct Hid {
+    serial: Option<String>,
     path: Vec<u16>,
     product: String,
     vid: u16,
@@ -101,7 +103,15 @@ unsafe fn inspect(set: &Set, iface: &SP_DEVICE_INTERFACE_DATA) -> Option<Hid> {
         product[0] = 0
     }
     let index = lower.split_once("mi_").and_then(|(_, v)| u8::from_str_radix(v.get(..2)?, 16).ok());
+    let mut serial = [0u16; 128];
+    let serial = if a.VendorID == 0x1038 && HidD_GetSerialNumberString(handle.0, serial.as_mut_ptr().cast(), 256) {
+        let s = string(&serial).trim().to_ascii_lowercase();
+        (s.len() >= 6 && !s.bytes().all(|c| c == s.as_bytes()[0]) && !s.starts_with("012345") && !s.starts_with("123456")).then_some(s)
+    } else {
+        None
+    };
     Some(Hid {
+        serial,
         path,
         product: string(&product),
         vid: a.VendorID,
@@ -255,13 +265,53 @@ fn buds_id(path: &str, pid: u16) -> String {
     let hash = path.to_lowercase().encode_utf16().flat_map(u16::to_le_bytes).fold(1469598103934665603u64, |h, v| (h ^ v as u64).wrapping_mul(1099511628211));
     format!("hid:steelseries:gamebuds:{pid}:{hash:016x}")
 }
+// Bind a unique hardware serial to the previous path key, preserving existing
+// pins and history. Shared or unavailable serials must stay path-specific.
+fn receiver_id(v: &Hid, list: &[Hid]) -> String {
+    serial_id(v, list, &crate::startup::directory().join("Charge").join("Receivers"))
+}
+fn serial_id(v: &Hid, list: &[Hid], dir: &std::path::Path) -> String {
+    let fallback = buds_id(&string(&v.path), v.pid);
+    let Some(serial) = &v.serial else { return fallback };
+    if list.iter().filter(|h| h.pid == v.pid && h.serial == v.serial && (h.page == 0xffc0 || h.index == v.index)).count() != 1 {
+        return fallback;
+    }
+    let key = buds_id(serial, v.pid);
+    let file = dir.join(key.rsplit(':').next().unwrap_or_default());
+    if let Ok(saved) = std::fs::read_to_string(&file) {
+        if let Some((prefix, hash)) = saved.rsplit_once(':') {
+            if prefix == format!("hid:steelseries:gamebuds:{}", v.pid) && hash.len() == 16 && hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+                return saved;
+            }
+        }
+    }
+    let claimed = std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| std::fs::read_to_string(e.path()).is_ok_and(|s| s == fallback));
+    let id = if claimed { key } else { fallback };
+    let _ = crate::support::atomic_write(&file, id.as_bytes());
+    id
+}
+#[test]
+fn receiver_identity_survives_port_change() {
+    let dir = std::env::temp_dir().join(format!("smooth-buds-{}-{}", std::process::id(), crate::charge::now()));
+    let make = |path: &str, s: &str| Hid { path: wide(path), serial: Some(s.into()), pid: 0x230a, ..Default::default() };
+    let devices = [make("port1", "receiver_a"), make("port2", "receiver_b")];
+    let first = serial_id(&devices[0], &devices, &dir);
+    let second = serial_id(&devices[1], &devices, &dir);
+    assert_ne!(first, second);
+    let swapped = [make("port2", "receiver_a"), make("port1", "receiver_b")];
+    assert_eq!(serial_id(&swapped[0], &swapped, &dir), first);
+    assert_eq!(serial_id(&swapped[1], &swapped, &dir), second);
+    let duplicates = [make("port1", "duplicate"), make("port2", "duplicate")];
+    assert_ne!(serial_id(&duplicates[0], &duplicates, &dir), serial_id(&duplicates[1], &duplicates, &dir));
+    let _ = std::fs::remove_dir_all(dir);
+}
 fn steelseries(list: &[Hid], out: &mut Vec<Device>) {
     let dongles: Vec<_> = list.iter().filter(|v| v.vid == 0x1038 && matches!(v.pid, 0x230a | 0x2317) && (v.page == 0xffc0 || v.index == Some(3))).collect();
     // A USB case is independent of the receiver. Its presence does not identify a pair.
     let cases = list.iter().filter(|v| v.vid == 0x1038 && matches!(v.pid, 0x230c | 0x231a) && (v.page == 0xffc0 || v.index == Some(0)));
     for v in &dongles {
         let levels = buds(&v.buds(0xb0).unwrap_or_default(), None);
-        let id = buds_id(&string(&v.path), v.pid);
+        let id = receiver_id(v, list);
         out.push(Device {
             name: format!("GameBuds{} · {}", if v.pid == 0x2317 { " X" } else { "" }, &id[id.len() - 4..]),
             id,
@@ -273,7 +323,7 @@ fn steelseries(list: &[Hid], out: &mut Vec<Device>) {
     }
     for v in cases {
         let Some(battery) = v.buds(0xb7).and_then(|b| case(&b)) else { continue };
-        let id = buds_id(&string(&v.path), v.pid);
+        let id = receiver_id(v, list);
         out.push(Device { name: format!("Buds Case · {}", &id[id.len() - 4..]), id, transport: "USB", provider: "SteelSeries HID", connected: true, levels: buds(&[], Some(battery)) })
     }
 }

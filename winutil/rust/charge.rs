@@ -5,7 +5,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 pub type Point = (u64, u8, bool);
-const WEEK: u64 = 7 * 86400;
+const RETENTION: u64 = 30 * 86400;
 static SERIES: LazyLock<Mutex<HashMap<String, Vec<Point>>>> = LazyLock::new(Default::default);
 pub fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
@@ -15,7 +15,7 @@ pub fn points(id: &str) -> Vec<Point> {
 }
 fn append(v: &mut Vec<Point>, point: Point) -> bool {
     let (t, p, c) = point;
-    v.retain(|a| a.0 <= t && t - a.0 <= WEEK);
+    v.retain(|a| a.0 <= t && t - a.0 <= RETENTION);
     if let Some(&(last, q, d)) = v.last() {
         if t - last < 900 && p == q && c == d {
             return false;
@@ -36,7 +36,7 @@ pub(crate) fn record(id: &str, p: u8, charging: bool) {
     if load {
         let mut v = vec![];
         if let Ok(data) = std::fs::read_to_string(&path) {
-            for row in data.lines().take(10082) {
+            for row in data.lines().take((RETENTION / 60 + 2) as usize) {
                 let mut cols = row.split_whitespace();
                 if let (Some(t), Some(p @ 0..=100), Some(c)) = (cols.next().and_then(|s| s.parse().ok()), cols.next().and_then(|s| s.parse().ok()), cols.next().and_then(|s| s.parse().ok())) {
                     if v.last().is_none_or(|a: &Point| a.0 < t) {
@@ -84,7 +84,7 @@ fn discharge_only() {
     assert!(!append(&mut v, (1860, 76, false)));
     append(&mut v, (2000, 81, true));
     assert_eq!(estimate(&v), None);
-    append(&mut v, (WEEK + 3000, 70, false));
+    append(&mut v, (RETENTION + 3000, 70, false));
     assert_eq!(v.len(), 1);
     assert_eq!(estimate(&v), None);
 }

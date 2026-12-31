@@ -82,7 +82,12 @@ pub fn draw(ui: &mut Ui, p: Page) {
                 if on {
                     ui.out.ring = Some((r, 12.));
                 }
-                ui.icon_button(r, gl, name, Act::WinUtil(*id)).role = Role::Radio(on);
+                if *id == 16 {
+                    super::bar::steam_mark(ui, r);
+                    ui.spot(r, name, 12., Act::WinUtil(*id)).role = Role::Radio(on);
+                } else {
+                    ui.icon_button(r, gl, name, Act::WinUtil(*id)).role = Role::Radio(on);
+                }
             }
         }
     } else {
@@ -539,8 +544,6 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "status.hidden",
             "status.battery_percent",
             "winutil.modules",
-            "winutil.devices",
-            "winutil.rings_only",
             "winutil.hide_logo",
             "winutil.power_on_right_click",
             "status.devices",
@@ -630,6 +633,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Ai => &["ai.t3", "ai.claude", "ai.codex", "ai.ask_claude", "ai.ask_codex", "ai.orca", "ai.number", "ai.both", "ai.count", "ai.detail", "ai.grouped", "ai.warn"],
         Page::Feeds => &["weather.units", "weather.air"],
         Page::Privacy => &["feeds.clipboard", "feeds.skip_secrets", "feeds.forget_days", "feeds.remember"],
+        Page::WinUtil(1) => &["winutil.devices", "winutil.rings_only", "winutil.battery_limits"],
+        Page::WinUtil(13) => &["winutil.playing_only", "winutil.mixer_hidden"],
         Page::WinUtil(_) => &[],
         Page::About => &["general.updates"],
     }
@@ -637,7 +642,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
 /// What starts over with a page and what that is called. With About it is everything that is on a page.
 pub fn reset(p: Page) -> (&'static str, Vec<&'static str>) {
     match p {
-        Page::About => (tr("Reset all settings"), Page::ALL.into_iter().flat_map(keys_of).copied().collect()),
+        Page::About => (tr("Reset all settings"), Page::ALL.into_iter().chain([Page::WinUtil(1), Page::WinUtil(13)]).flat_map(keys_of).copied().collect()),
         p => (tr("Reset this page"), keys_of(p).into()),
     }
 }
@@ -651,6 +656,30 @@ fn rows(l: &mut List, p: Page) {
                 if !l.dry {
                     super::quick::mix(l.ui, r);
                 }
+                let st = l.ui.st;
+                l.toggle(tr("Only playing apps"), "", st.cfg.winutil.playing_only, |c| c.winutil.playing_only ^= true);
+                l.section(tr("Pinned"));
+                for exe in &st.cfg.winutil.mixer_pins {
+                    let mut row = l.a.cut_top(44.).inset(0., 2.);
+                    if !l.dry {
+                        let name = if exe.is_empty() { tr("System sounds").to_string() } else { st.app_name(exe) };
+                        let ui = &mut l.ui;
+                        ui.plate(row, 10., ui.c.card);
+                        if st.drop_row == Some(RowKey::Mixer(exe.clone())) {
+                            ui.p.stroke(row.inset(1., 1.), 10., 2., ui.c.accent);
+                        }
+                        ui.spot(row, &name, 10., Act::MixRow(exe.clone()));
+                        let key = exe.clone();
+                        ui.icon_button(row.cut_right(40.), g::UNPIN, tr("Unpin"), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.mixer_pins, key.clone()))));
+                        ui.p.icon('\u{e700}', row.cut_left(42.), 14., ui.c.dim);
+                        ui.text(&name, row, 13., 500, ui.c.text);
+                    }
+                }
+                for session in st.sound.sessions.iter().filter(|s| !st.cfg.winutil.mixer_pins.contains(&s.exe)) {
+                    let exe = session.exe.clone();
+                    let name = if exe.is_empty() { tr("System sounds").to_string() } else { st.app_name(&exe) };
+                    l.switch(&name, "", false, Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.mixer_pins, exe.clone()))));
+                }
                 mixer_fields(l);
             }
             16 => {
@@ -658,6 +687,7 @@ fn rows(l: &mut List, p: Page) {
                 if !l.dry {
                     super::quick::swap(l.ui, r, true);
                 }
+                l.toggle(tr("Hide account logins"), "", l.ui.st.cfg.winutil.private_logins, |c| c.winutil.private_logins ^= true);
                 if !l.ui.st.cfg.winutil.steam_order.is_empty() {
                     l.button(tr("Recent"), "", tr("Reset"), Act::Set(Rc::new(|c| c.winutil.steam_order.clear())));
                 }
@@ -1058,18 +1088,6 @@ fn islands(l: &mut List) {
             let id = m.id;
             l.switch(tr(&m.name), "", cfg.winutil.modules.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.modules, id))));
         }
-        l.section(tr("Batteries of devices"));
-        l.pick(tr("Devices"), "", picks!(cfg.winutil.rings_only,winutil.rings_only; tr("Only rings")=>true,tr("Symbols too")=>false));
-        l.button(tr("Devices"), "WinUtil", tr("Open"), Act::WinUtil(1));
-        for d in &st.receivers {
-            let id = d.id.clone();
-            let detail = d.percent.map_or_else(|| tr("Not connected").to_string(), |v| percent(u32::from(v)));
-            l.switch(st.receiver_name(d), &detail, cfg.winutil.devices.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
-        }
-        for key in cfg.winutil.devices.iter().filter(|id| !st.receivers.iter().any(|d| d.id == **id)) {
-            let id = key.clone();
-            l.switch(key, tr("Not connected"), true, Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
-        }
     }
 }
 
@@ -1212,6 +1230,8 @@ fn mixer_fields(l: &mut List) {
         l.field(label, tr("Modifiers + letter or digit"), Field::MixerKey(i), ["Ctrl+Alt+M", "Ctrl+Alt+K", "Ctrl+Alt+O"][i]);
     }
     for d in st.sound.devices.iter().chain(&st.sound.inputs) {
+        let id = d.id.clone();
+        l.switch(st.audio_name(d), tr("Show in Mixer"), !st.cfg.winutil.mixer_hidden.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.mixer_hidden, id.clone()))));
         l.field(&d.name, if st.sound.inputs.contains(d) { tr("Microphone") } else { tr("Sound") }, Field::Alias(device_key(&d.id)), tr("Custom name"));
     }
 }
@@ -1219,38 +1239,71 @@ fn devices(l: &mut List) {
     let st = l.ui.st;
     let action = |id| Act::DeviceControl(String::new(), id);
     for row in st.receivers.chunks(2) {
-        let tiles = l.a.cut_top(206.).columns(2, 10.);
+        let tiles = l.a.cut_top(166.).columns(2, 10.);
         if !l.dry {
-            for (mut tile, d) in tiles.into_iter().zip(row) {
-                let field = tile.cut_bottom(47.).inset(5., 6.);
-                super::quick::battery_tile(l.ui, tile, d, true);
-                l.ui.field(field, Field::DeviceName(device_key(&d.id)), tr("Custom name"), None, 13.);
+            for (tile, d) in tiles.into_iter().zip(row) {
+                super::quick::battery_tile(l.ui, tile.inset(0., 3.), d, true);
             }
         }
         if let Some(d) = row.iter().find(|d| st.device_detail == Some(device_key(&d.id))) {
-            let chart = l.a.cut_top(144.).inset(0., 6.);
-            let mut controls = l.a.cut_top(48.);
+            let id = d.id.clone();
+            l.field(tr("Custom name"), &d.name, Field::DeviceName(device_key(&id)), tr("Custom name"));
+            l.switch(
+                tr("Pin to the bar"),
+                "",
+                st.cfg.winutil.devices.contains(&id),
+                Act::Set(Rc::new(move |c| {
+                    if !c.winutil.devices.contains(&id) && c.bar.zone(Island::WinUtil).is_none() {
+                        c.bar.put(Island::WinUtil, Some(Zone::Right));
+                    }
+                    WinUtil::toggle(&mut c.winutil.devices, id.clone());
+                })),
+            );
+            let chart = l.a.cut_top(222.).inset(0., 4.);
+            let controls = l.a.cut_top(48.);
             if !l.dry {
                 super::quick::history(l.ui, chart, &d.id);
-                let cmd = |n| Act::DeviceControl(d.id.clone(), n);
-                for (id, glyph, label) in [(13, g::DOWN, tr("Move down")), (12, g::UP, tr("Move up")), (11, '\u{e898}', "Move to top")] {
-                    l.ui.icon_button(controls.cut_right(36.), glyph, label, cmd(id));
-                }
-                for (i, glyph) in ['\u{e777}', '\u{e962}', '\u{e7f6}', '\u{e765}', '\u{e7fc}', '\u{e83f}'].into_iter().enumerate() {
-                    let b = controls.cut_left((chart.w / 10.).min(39.));
+                for (i, (b, glyph)) in controls
+                    .columns(12, 1.)
+                    .into_iter()
+                    .zip(['\u{e777}', '\u{e962}', '\u{e7f6}', '\u{e765}', '\u{e7fc}', '\u{e83f}', '\u{e720}', '\u{e8ea}', '\u{e7f4}', '\u{e770}', '\u{e995}', '\u{e722}'])
+                    .enumerate()
+                {
                     if glyph == d.icon {
                         l.ui.chosen(b.center(32., 32.), 10., 0.22);
                     }
-                    l.ui.icon_button(b, glyph, tr("Symbols too"), cmd(20 + i as i32));
+                    l.ui.icon_button(b, glyph, if i == 0 { tr("Automatic") } else { tr("Symbols too") }, Act::DeviceControl(d.id.clone(), 20 + i as i32));
                 }
             }
+            let limit = st.cfg.winutil.battery_limits.get(&d.id).copied().unwrap_or(15);
+            l.choose(
+                tr("Low battery"),
+                "",
+                &[5, 10, 15, 20, 30].map(|n| {
+                    let id = d.id.clone();
+                    (
+                        format!("{n}%"),
+                        limit == n,
+                        Act::Set(Rc::new(move |c| {
+                            c.winutil.battery_limits.insert(id.clone(), n);
+                        })),
+                    )
+                }),
+            );
         }
+    }
+    l.section(tr("Batteries of devices"));
+    l.pick(tr("Devices"), "", picks!(st.cfg.winutil.rings_only,winutil.rings_only; tr("Only rings")=>true,tr("Symbols too")=>false));
+    for key in st.cfg.winutil.devices.iter().filter(|id| !st.receivers.iter().any(|d| d.id == **id)) {
+        let id = key.clone();
+        let name = st.cfg.winutil.device_names.get(key).unwrap_or(key);
+        l.switch(name, tr("Not connected"), true, Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
     }
     let (low, full) = winutil::battery_alerts();
     l.button(tr("Devices"), "", tr("Refresh"), action(1));
     l.button(tr("Reset the layout"), "", tr("Reset"), action(4));
     l.section(tr("Notifications"));
-    l.switch(tr("Low battery"), "15%", low, action(3));
+    l.switch(tr("Low battery"), "", low, action(3));
     l.switch(tr("Fully charged"), "100%", full, action(2));
 }
 fn quick(l: &mut List) {
@@ -1697,6 +1750,31 @@ pub(super) fn winutil_mark(ui: &Ui, r: Rect) {
 mod tests {
     use super::*;
     #[test]
+    fn battery_options_belong_to_expanded_device() {
+        use crate::ui::tests::{screen, state, Easel};
+        let mut st = state();
+        st.receivers = ["first", "second", "third"].map(|id| winutil::Battery { id: id.into(), name: "Buds".into(), icon: 'B', percent: Some(70), charging: false }).to_vec();
+        let easel = Easel::new();
+        let draw = |st: &State| {
+            easel.draw(st, screen(1080.), (600., 1000.), |ui| {
+                fill(ui, ui.p.area(), false, Page::WinUtil(1));
+            })
+        };
+        let collapsed = draw(&st);
+        assert!(collapsed.spots.iter().all(|b| !matches!(b.act, Act::Field(Field::DeviceName(_))) && b.label != tr("Pin to the bar")));
+        let key = device_key("second");
+        st.device_detail = Some(key);
+        let open = draw(&st);
+        assert_eq!(open.spots.iter().filter(|b| matches!(b.act,Act::Field(Field::DeviceName(k)) if k==key)).count(), 1);
+        assert_eq!(open.spots.iter().filter(|b| matches!(b.act, Act::RangeDays(_))).count(), 3);
+        let pin = open.spots.iter().find(|b| b.label == tr("Pin to the bar")).unwrap();
+        let Act::Set(click) = &pin.act else { panic!() };
+        click(&mut st.cfg);
+        assert_eq!(st.cfg.winutil.devices, ["second"]);
+        assert!(st.cfg.bar.zone(Island::WinUtil).is_some());
+        assert!(!keys_of(Page::Islands).contains(&"winutil.devices"));
+    }
+    #[test]
     fn search_covers_all_tools_and_only_existing_pages() {
         assert!(!setting_matches("led", &["already installed"]));
         assert!(setting_matches("led", &["Turn off LEDs"]));
@@ -1729,6 +1807,8 @@ mod tests {
             "bar.by_tray",
             "bar.tray_hidden",
             "winutil.device_names",
+            "winutil.private_logins",
+            "winutil.mixer_pins",
             "winutil.steam_order",
             "winutil.steam_stars",
             "winutil.aliases",

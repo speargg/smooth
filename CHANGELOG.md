@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.10.2
+
+- Roll the mouse wheel over Mixer on the bar to change volume. See live audio levels, right-click an app icon to pin it and drag pinned apps into order in WinUtil → Mixer. You can hide unused devices or show only apps playing audio.
+- Swap has a slimmer Steam icon and a colored card for each account. Drag accounts into order or hide login names in WinUtil → Swap. Right-click a card to open the profile, copy the SteamID or manage favorites. Swap fetches missing avatars from public Steam Community profiles.
+- Battery pins have moved to WinUtil → Devices. Drag cards to reorder them. Click a device to pin it to the bar, give it a name, choose an icon or set its low battery threshold.
+- View battery history for 24 hours, 7 days or 30 days. The chart shows the last charge, estimated time remaining and separate earbud and case levels when available. GameBuds receivers with unique serial numbers keep their settings when you change USB ports.
+
 ## 0.10.1
 
 - Mixer now opens the speaker or microphone list directly below the two tiles. Click anywhere on a tile to pick a device, or click just its icon to mute. The same controls are in WinUtil → Mixer.

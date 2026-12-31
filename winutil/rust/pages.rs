@@ -1,7 +1,7 @@
 //! Page construction. All dimensions below are device-independent pixels.
 use super::*;
 use Style::{Button, Card, Hint, Icon, Text};
-const GLYPHS: [&str; 6] = ["Auto", "\u{e962}", "\u{e7f6}", "\u{e765}", "\u{e7fc}", "\u{e83f}"];
+const GLYPHS: [&str; 12] = ["Auto", "\u{e962}", "\u{e7f6}", "\u{e765}", "\u{e7fc}", "\u{e83f}", "\u{e720}", "\u{e8ea}", "\u{e7f4}", "\u{e770}", "\u{e995}", "\u{e722}"];
 fn name(id: i32) -> String {
     read(ModuleName(id))
 }
@@ -59,7 +59,7 @@ impl Shell {
             p.button(11, "Move to top");
             p.gap(8);
             p.section("Device icon");
-            for (n, icon) in GLYPHS.iter().enumerate() {
+            for (n, icon) in GLYPHS.iter().take(6).enumerate() {
                 let x = 18 + n as i32 * 54;
                 p.add(rect(x, p.y, x + 51, p.y + 40), 20 + n as i32, if n == 0 { Button } else { Icon }, icon, n == self.icons[i]);
             }

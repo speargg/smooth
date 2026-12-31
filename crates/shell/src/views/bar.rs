@@ -621,11 +621,12 @@ fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std
 
 pub(super) fn steam_mark(ui: &Ui, r: Rect) {
     let col = ui.c.text;
+    let r = r.center(15., 15.);
     let k = r.w / 20.;
     let ring = |x: f32, y: f32, radius: f32, width: f32| ui.p.arc(r.x + x * k, r.y + y * k, radius * k, width * k, 0., 1., col);
-    ring(13.9, 6.1, 4.35, 1.55);
-    ui.p.circle(r.x + 13.9 * k, r.y + 6.1 * k, 2.52 * k, col);
-    ring(6.7, 14.4, 3.35, 1.3);
+    ring(13.9, 6.1, 4.35, 1.15);
+    ui.p.circle(r.x + 13.9 * k, r.y + 6.1 * k, 2.1 * k, col);
+    ring(6.7, 14.4, 3.35, 1.05);
     ui.p.contours(
         &[[(0., 10.), (7.5, 13.), (6.4, 16.), (0., 13.1)].map(|(x, y)| (x * k, y * k)).to_vec(), [(6., 11.), (9.4, 5.6), (14., 10.5), (10., 14.)].map(|(x, y)| (x * k, y * k)).to_vec()],
         r,
@@ -668,8 +669,8 @@ fn utilities(f: &mut Flow, st: &State) {
             spot.alt = right();
         });
     }
-    for id in &cfg.devices {
-        let Some(d) = st.receivers.iter().find(|d| d.id == *id) else { continue };
+    for d in st.receivers.iter().filter(|d| cfg.devices.contains(&d.id)) {
+        let id = &d.id;
         let Some(level) = d.percent else { continue };
         f.add(34., |ui, r| {
             let remaining = f32::from(level) / 100.;
@@ -688,8 +689,8 @@ fn utilities(f: &mut Flow, st: &State) {
             }
             let title = super::quick::remaining(d);
             let spot = ui.spot(r, &title, 14., Act::Toggle(What::Quick(Quick::Charge(Some(device_key(id))))));
-            spot.tip = Some(title);
-            spot.alt = right();
+            spot.tip = Some(format!("{} · {title}", st.receiver_name(d)));
+            spot.alt = if cfg.power_on_right_click { right() } else { Act::WinUtil(1) };
         });
     }
     f.gap(4.);

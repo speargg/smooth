@@ -113,7 +113,7 @@ impl Shell {
                     11..=13 => {
                         battery::wu_devices_priority(wide(&d.id).as_ptr(), [0, -1, 1][(id - 11) as usize]);
                     }
-                    20..=25 => {
+                    20..=31 => {
                         self.icons[i] = (id - 20) as usize;
                         self.publish_devices();
                         WritePrivateProfileStringW(w!("DeviceIcons"), icon_key(&d.id).as_ptr(), wide(&(id - 20).to_string()).as_ptr(), self.ini.as_ptr());

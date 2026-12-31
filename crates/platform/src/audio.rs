@@ -18,6 +18,7 @@ pub struct Device {
     pub id: String,
     pub name: String,
     pub headphones: bool,
+    pub display: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Session {
@@ -40,6 +41,7 @@ pub struct Sound {
     pub input: String,
     pub input_volume: f32,
     pub sessions: Vec<Session>,
+    pub peaks: std::collections::BTreeMap<String, u8>,
     /// The program that `SessionStep` was just for, and how loud it is now.
     pub stepped: Option<(String, f32)>,
 }
@@ -160,7 +162,7 @@ fn devices(e: &IMMDeviceEnumerator, flow: EDataFlow) -> Result<Vec<Device>> {
             let p = d.OpenPropertyStore(STGM_READ)?;
             let key = PROPERTYKEY { fmtid: DEVPKEY_Device_FriendlyName.fmtid, pid: DEVPKEY_Device_FriendlyName.pid };
             let form = p.GetValue(&PKEY_AudioEndpoint_FormFactor).ok().and_then(|v| u32::try_from(&v).ok()).unwrap_or(1);
-            out.push(Device { id: take(d.GetId()?), name: p.GetValue(&key)?.to_string(), headphones: matches!(form as i32, 3 | 5) });
+            out.push(Device { id: take(d.GetId()?), name: p.GetValue(&key)?.to_string(), headphones: matches!(form as i32, 3 | 5), display: form == 9 });
         }
         Ok(out)
     }
@@ -198,9 +200,18 @@ fn controls_of(m: &IAudioSessionManager2) -> Result<Vec<Control>> {
     }
 }
 fn sessions(d: &IMMDevice) -> Vec<Session> {
+    read_sessions(d, None)
+}
+type Meters = Vec<(String, IAudioMeterInformation)>;
+fn read_sessions(d: &IMMDevice, mut meters: Option<&mut Meters>) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
     for (c, v, exe) in controls(d).unwrap_or_default() {
         unsafe {
+            if let Some(list) = meters.as_mut() {
+                if let Ok(meter) = c.cast::<IAudioMeterInformation>() {
+                    list.push((exe.clone(), meter));
+                }
+            }
             let s = Session { exe, volume: v.GetMasterVolume().unwrap_or(1.0), muted: v.GetMute().is_ok_and(|m| m.as_bool()), playing: c.GetState().is_ok_and(|s| s == AudioSessionStateActive) };
             match out.iter_mut().find(|o| o.exe == s.exe) {
                 Some(o) => o.playing |= s.playing,
@@ -492,16 +503,48 @@ pub fn start(post: Post<Sound>, player_level: Post<(String, String, f32)>) -> Se
                 }
                 now.input_volume = mic.GetMasterVolumeLevelScalar().unwrap_or_default();
             }
+            let mut meters = Meters::new();
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
                 if watch {
-                    now.sessions = sessions(d);
+                    now.sessions = read_sessions(d, listen.then_some(&mut meters));
+                    if !meters.is_empty() {
+                        now.peaks.clone_from(&last.peaks);
+                        now.peaks.retain(|exe, _| meters.iter().any(|(id, _)| id == exe));
+                    }
                 }
             }
             if now != last {
                 last = now.clone();
                 post(now);
+            }
+            // Poll only cached session meters between regular endpoint scans.
+            if kept.is_none() && !meters.is_empty() {
+                for _ in 0..15 {
+                    match rx.recv_timeout(Duration::from_millis(60)) {
+                        Ok(c) => {
+                            kept = Some(c);
+                            break;
+                        }
+                        Err(RecvTimeoutError::Disconnected) => return,
+                        Err(RecvTimeoutError::Timeout) => {}
+                    }
+                    let mut levels = std::collections::BTreeMap::new();
+                    for (id, meter) in &meters {
+                        let value = (meter.GetPeakValue().unwrap_or_default().clamp(0., 1.).sqrt() * 100.).round() as u8;
+                        let v = levels.entry(id.clone()).or_insert(0u8);
+                        *v = (*v).max(value);
+                    }
+                    if last.peaks != levels {
+                        last.peaks = levels;
+                        last.stepped = None;
+                        post(last.clone());
+                    }
+                }
+                if kept.is_none() {
+                    kept = Some(Cmd::Refresh);
+                }
             }
             next = match kept.take() {
                 Some(c) => c,

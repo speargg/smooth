@@ -273,6 +273,16 @@ pub(crate) unsafe extern "C" fn wu_devices_priority(ptr: *const u16, dir: i32) -
     s.notify(true);
     true
 }
+pub(crate) fn move_device(from: &str, to: &str) {
+    let mut s = STATE.lock().unwrap();
+    let pos = |id: &str| s.priority.iter().position(|v| v == id);
+    if let (Some(i), Some(j)) = (pos(from), pos(to)) {
+        let id = s.priority.remove(i);
+        s.priority.insert(j, id);
+        s.sort();
+        s.notify(true);
+    }
+}
 type Emit = unsafe extern "C" fn(*mut c_void, *const u16, *const u16, *const u16, *const u16, bool, *const Reading, usize);
 #[no_mangle]
 unsafe extern "C" fn wu_devices(ctx: *mut c_void, tray: bool, emit: Emit) {

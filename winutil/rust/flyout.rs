@@ -211,7 +211,7 @@ impl Shell {
         let selected = self.device_menu.and_then(|i| self.devices.get(i)).map(|d| d.id.clone());
         self.devices = battery::list();
         self.device_menu = selected.and_then(|id| self.devices.iter().position(|d| d.id == id));
-        self.icons = self.devices.iter().map(|d| unsafe { GetPrivateProfileIntW(w!("DeviceIcons"), icon_key(&d.id).as_ptr(), 0, self.ini.as_ptr()).clamp(0, 5) as usize }).collect();
+        self.icons = self.devices.iter().map(|d| unsafe { GetPrivateProfileIntW(w!("DeviceIcons"), icon_key(&d.id).as_ptr(), 0, self.ini.as_ptr()).clamp(0, 11) as usize }).collect();
         self.publish_devices();
     }
 }
@@ -448,6 +448,20 @@ fn primary(device: &Device) -> Option<Reading> {
         )
     })
 }
+thread_local! {static LIMITS:std::cell::RefCell<std::collections::BTreeMap<String,u8>> = const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };}
+pub fn battery_limits(map: &std::collections::BTreeMap<String, u8>) {
+    LIMITS.with_borrow_mut(|v| {
+        if v != map {
+            v.clone_from(map)
+        }
+    });
+}
+pub fn parts(id: &str) -> Vec<(i32, i32)> {
+    with(|s| s.devices.iter().find(|d| d.id == id && d.connected).map(|d| d.levels.iter().filter(|v| v.part > 0).map(|v| (v.part, v.percent)).collect()).unwrap_or_default()).unwrap_or_default()
+}
+pub fn move_device(from: &str, to: &str) {
+    battery::move_device(from, to)
+}
 fn thresholds(previous: &mut HashMap<String, i32>, list: &[Device], full: bool, low: bool) -> Vec<(String, String, i32)> {
     let mut events = vec![];
     let mut next = HashMap::with_capacity(list.len());
@@ -458,7 +472,8 @@ fn thresholds(previous: &mut HashMap<String, i32>, list: &[Device], full: bool, 
             continue;
         };
         let charged = full && level.percent == 100 && old < 100;
-        let drained = low && !(level.known && level.charging) && level.percent <= 15 && old > 15;
+        let limit = LIMITS.with_borrow(|v| i32::from(v.get(&d.id).copied().unwrap_or(15)));
+        let drained = low && !(level.known && level.charging) && level.percent <= limit && old > limit;
         if charged || drained {
             events.push((d.id.clone(), d.name.clone(), level.percent));
         }
@@ -666,6 +681,16 @@ pub fn mixer_keys(keys: &[String; 3]) {
             }
         }
     }
+}
+#[test]
+fn separate_alert_limits() {
+    let device = |id: &str| Device { id: id.into(), name: "Buds".into(), connected: true, transport: "", provider: "", levels: vec![Reading { part: 0, percent: 18, charging: false, known: true }] };
+    let pair = [device("a"), device("b")];
+    battery_limits(&[("a".into(), 20)].into());
+    let mut previous = HashMap::from([("a".into(), 21), ("b".into(), 21)]);
+    assert_eq!(thresholds(&mut previous, &pair, false, true), [("a".into(), "Buds".into(), 18)]);
+    assert!(thresholds(&mut previous, &pair, false, true).is_empty());
+    battery_limits(&Default::default());
 }
 #[test]
 fn shortcuts() {

@@ -84,6 +84,62 @@ pub fn accounts() -> Accounts {
     list.sort_by_key(|u| (Some(u.id) != active, std::cmp::Reverse(u.time)));
     Accounts { list, active, folder }
 }
+fn avatar_url(xml: &str) -> Option<&str> {
+    let value = xml.split_once("<avatarFull>")?.1.split_once("</avatarFull>")?.0.trim();
+    let url = value.strip_prefix("<![CDATA[").and_then(|v| v.strip_suffix("]]>")).unwrap_or(value);
+    let (host, path) = url.strip_prefix("https://")?.split_once('/')?;
+    if !matches!(host, "avatars.steamstatic.com" | "avatars.cloudflare.steamstatic.com" | "avatars.akamai.steamstatic.com" | "avatars.fastly.steamstatic.com") {
+        return None;
+    }
+    let hash = path.strip_suffix("_full.jpg")?;
+    (hash.len() == 40 && hash.bytes().all(|v| v.is_ascii_hexdigit())).then_some(url)
+}
+/// Fetch only the public avatar, without requesting any client session data.
+pub fn missing_avatar(id: u64) -> Option<crate::image::Pixels> {
+    short(id)?;
+    let dir = crate::util::data_dir().join("SteamAvatars");
+    let file = dir.join(format!("{id}.jpg"));
+    if let Ok(p) = crate::image::load(file.to_str()?, 128) {
+        return Some(p);
+    }
+    static ATTEMPTS: std::sync::Mutex<Vec<(u64, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+    {
+        let mut recent = ATTEMPTS.lock().ok()?;
+        recent.retain(|(_, t)| t.elapsed() < Duration::from_secs(900));
+        if recent.iter().any(|(n, _)| *n == id) {
+            return None;
+        }
+        recent.push((id, std::time::Instant::now()));
+    }
+    let xml = crate::web::get_up_to(&format!("https://steamcommunity.com/profiles/{id}?xml=1"), 512 * 1024).ok()?;
+    let bytes = crate::web::fetch(avatar_url(&xml)?, 1024 * 1024, |_| {}).ok()?;
+    let image = crate::image::decode(&bytes, 128).ok()?;
+    if fs::create_dir_all(dir).is_ok() {
+        let _ = fs::write(file, bytes);
+    }
+    Some(image)
+}
+#[test]
+fn steam_avatar_source() {
+    let url = "https://avatars.steamstatic.com/0123456789abcdef0123456789abcdef01234567_full.jpg";
+    let xml = format!("<avatarFull><![CDATA[{url}]]></avatarFull>");
+    assert_eq!(avatar_url(&xml), Some(url));
+    assert_eq!(avatar_url(&xml.replace("steamstatic.com", "example.org")), None);
+    assert_eq!(avatar_url(&xml.replace("01234", "../")), None);
+}
+fn guard_game(app: Option<u32>) -> Result<(), &'static str> {
+    if app.unwrap_or_default() != 0 {
+        Err("Close the game before switching accounts")
+    } else {
+        Ok(())
+    }
+}
+#[test]
+fn blocks_running_game() {
+    assert!(guard_game(Some(1)).is_err());
+    assert!(guard_game(Some(0)).is_ok());
+    assert!(guard_game(None).is_ok());
+}
 fn running() -> Option<bool> {
     use windows::Win32::{Foundation::CloseHandle, System::Diagnostics::ToolHelp::*};
     unsafe {
@@ -123,9 +179,7 @@ fn change(id: u64) -> Result<(), &'static str> {
         cmd
     };
     if running().ok_or(error)? {
-        if reg_u32(HKCU, KEY, "RunningAppID").unwrap_or_default() != 0 {
-            return Err("Close the game before switching accounts");
-        }
+        guard_game(reg_u32(HKCU, KEY, "RunningAppID"))?;
         let mut child = launch().arg("-shutdown").spawn().map_err(|_| error)?;
         for _ in 0..120 {
             thread::sleep(Duration::from_millis(250));
