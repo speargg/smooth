@@ -136,7 +136,6 @@ impl App {
             Act::Open(What::Shot) => self.open_soft(What::Shot, at.monitor, at.from),
             Act::SettingsMenu => self.settings_menu(Some(at.monitor)),
             Act::ToolChoice(page, id, index, item) => winutil::select(page, id, index, &item),
-            Act::WinUtil(16) => self.open(What::Quick(Quick::Swap), Some(at.monitor), None),
             Act::WinUtil(page) => {
                 if self.run.trial || self.run.hands_off {
                     self.say("WinUtil", tr("That did not work"));
@@ -615,9 +614,43 @@ impl App {
                 self.dirty |= topic::VIEW;
                 let _ = self.to.net.send(net::Cmd::Forget(ssid));
             }
+            Act::MixDrawer(mic) => {
+                self.st.mix_open = if self.st.mix_open == Some(mic) { None } else { Some(mic) };
+                self.dirty |= topic::VIEW;
+            }
             Act::Endpoint(id) => {
                 let _ = self.to.audio.send(audio::Cmd::Device(id));
-                self.open(What::Quick(Quick::Mix(0)), Some(at.monitor), None)
+                self.st.mix_open = None;
+                self.dirty |= topic::VIEW;
+            }
+            Act::DeviceDetail(key) => {
+                self.st.device_detail = if self.st.device_detail == Some(key) { None } else { Some(key) };
+                self.dirty |= topic::VIEW;
+            }
+            Act::DeviceControl(id, action) => {
+                winutil::device_control(&id, action);
+                self.dirty |= topic::VIEW;
+            }
+            Act::SwapSearch => {
+                self.st.swap_search ^= true;
+                if !self.st.swap_search {
+                    self.st.drafts.remove(&Field::SwapSearch);
+                }
+                self.set_field(self.st.swap_search.then_some(Field::SwapSearch));
+                self.dirty |= topic::VIEW;
+            }
+            Act::SwapSort(sort) => {
+                self.st.swap_sort = sort;
+                self.dirty |= topic::VIEW;
+            }
+            Act::SteamStar(id) => self.set(|c| smooth_core::config::WinUtil::toggle(&mut c.winutil.steam_stars, id)),
+            Act::SteamMove(id, up) => {
+                let mut order = self.st.steam.ordered(&self.st.cfg.winutil.steam_order);
+                if let Some(i) = order.iter().position(|v| *v == id) {
+                    let j = if up { i.saturating_sub(1) } else { (i + 1).min(order.len() - 1) };
+                    order.swap(i, j);
+                    self.set(|c| c.winutil.steam_order = order);
+                }
             }
             Act::Steam(id) => {
                 self.close(true);
@@ -1036,7 +1069,7 @@ impl App {
             a.dirty |= topic::EDIT;
         };
         match f {
-            Field::Search | Field::Filter | Field::Clips | Field::Find => {}
+            Field::Search | Field::Filter | Field::Clips | Field::Find | Field::SwapSearch => {}
             Field::FolderName => self.set_field(None),
             Field::Todo | Field::Agenda => {
                 let today = self.st.today();
@@ -1115,7 +1148,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::MixerKey(_) | Field::Alias(_) | Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
+            Field::DeviceName(_) | Field::MixerKey(_) | Field::Alias(_) | Field::Name | Field::Words | Field::Engine | Field::Github => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -1129,6 +1162,17 @@ impl App {
                 }
             }
             Field::MixerKey(i) => self.set(|c| c.winutil.mixer_keys[i] = t),
+            Field::DeviceName(key) => {
+                if let Some(id) = self.st.receivers.iter().find(|d| device_key(&d.id) == key).map(|d| d.id.clone()) {
+                    self.set(|c| {
+                        if t.is_empty() {
+                            c.winutil.device_names.remove(&id);
+                        } else {
+                            c.winutil.device_names.insert(id, t);
+                        }
+                    });
+                }
+            }
             Field::Alias(key) => {
                 if let Some(id) = self.st.sound.devices.iter().chain(&self.st.sound.inputs).find(|d| device_key(&d.id) == key).map(|d| d.id.clone()) {
                     self.set(|c| {

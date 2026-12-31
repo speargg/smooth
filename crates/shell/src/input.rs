@@ -182,7 +182,7 @@ impl App {
         self.after(Tick::Reveal, 30);
     }
     fn tools_shown(&self) -> bool {
-        matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) && self.shown.menu.is_none() && !crate::views::settings::finding(&self.st)
+        matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) && !matches!(winutil::view().current, 1 | 13 | 16) && self.shown.menu.is_none() && !crate::views::settings::finding(&self.st)
     }
     fn tool_point(&self, n: usize, x: f32, y: f32) -> Option<(i32, i32)> {
         if !self.tools_shown() {
@@ -966,6 +966,11 @@ impl App {
     }
     pub fn slide_to(&mut self, s: &Slide, v: f32) {
         match s {
+            Slide::InputVolume => {
+                self.st.sound.input_volume = v;
+                let _ = self.to.audio.send(audio::Cmd::InputVolume(v));
+                self.dirty |= topic::SOUND;
+            }
             Slide::Volume => {
                 if self.st.sound.muted && v > 0.0 {
                     let _ = self.to.audio.send(audio::Cmd::ToggleMute);
@@ -1266,6 +1271,7 @@ impl App {
     /// Where a slider stands, if the wheel may turn it.
     fn stands(&self, s: &Slide) -> Option<f32> {
         match s {
+            Slide::InputVolume => Some(self.st.sound.input_volume),
             Slide::Volume => Some(self.st.sound.volume),
             Slide::Brightness(m) => self.st.screens.iter().find(|x| x.monitor == *m).map(|x| x.level),
             Slide::App(exe) => self.st.sound.sessions.iter().find(|x| x.exe == *exe).map(|x| x.volume),
@@ -1311,6 +1317,7 @@ impl App {
         match self.panel()? {
             What::Start if self.st.start_folder.is_some() => None,
             What::Start => Some(Field::Search),
+            What::Quick(Quick::Swap) => Some(Field::SwapSearch),
             What::Clips => Some(Field::Clips),
             What::Settings(_) => Some(Field::Find),
             _ => None,
@@ -1476,6 +1483,10 @@ impl App {
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => self.later(Tick::Towns, 350),
+            Field::SwapSearch => {
+                self.st.swap_search = true;
+                self.dirty |= topic::VIEW;
+            }
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
             _ => {}
@@ -1529,7 +1540,7 @@ impl App {
             VK_ESCAPE if self.st.peek && self.panel() == Some(&What::Clips) => return self.peek(),
             VK_ESCAPE => {
                 match self.st.field {
-                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Find) => {
+                    Some(f) if !self.st.draft(f).is_empty() && matches!(f, Field::Search | Field::Filter | Field::Clips | Field::Find | Field::SwapSearch) => {
                         self.st.drafts.insert(f, TextBox::default());
                         self.dirty |= topic::EDIT;
                         self.edited(f);

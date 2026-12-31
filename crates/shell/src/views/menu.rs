@@ -281,6 +281,17 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             v.extend([i(g::TASK_VIEW, tr("Task View"), Act::TaskView), None, i(g::ISLANDS, tr("What is on the bar"), Act::Open(What::Settings(Page::Islands)))]);
             v
         }
+        Menu::SteamSort => {
+            let custom = !st.cfg.winutil.steam_order.is_empty() || !st.cfg.winutil.steam_stars.is_empty();
+            let current = if !custom && st.swap_sort == 0 { 1 } else { st.swap_sort };
+            let choice = |sort, name: &str| i(if sort == current { g::CHECK } else { NONE }, name, Act::SwapSort(sort));
+            let mut list = Vec::new();
+            if custom {
+                list.push(choice(0, tr("Pinned")));
+            }
+            list.extend([choice(1, tr("Recent")), choice(2, "A–Z"), None, i(g::SETTINGS, "Swap", Act::WinUtil(16))]);
+            list
+        }
         Menu::ToolChoices(page, id, items, index) => {
             items.iter().enumerate().map(|(n, name)| i(if n == *index { g::CHECK } else { NONE }, name, Act::ToolChoice(*page, *id, n, name.clone()))).collect()
         }

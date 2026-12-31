@@ -350,6 +350,9 @@ pub struct WinUtil {
     pub rings_only: bool,
     pub aliases: std::collections::BTreeMap<String, String>,
     pub mixer_keys: [String; 3],
+    pub device_names: std::collections::BTreeMap<String, String>,
+    pub steam_order: Vec<u64>,
+    pub steam_stars: Vec<u64>,
 }
 impl WinUtil {
     pub fn toggle<T: PartialEq>(pins: &mut Vec<T>, key: T) {
@@ -372,6 +375,9 @@ fn winutil_pins_roundtrip() {
     }
     assert_eq!(cfg.winutil.modules, [15]);
     WinUtil::toggle(&mut cfg.winutil.devices, "hid:receiver".into());
+    cfg.winutil.device_names.insert("hid:receiver".into(), "GameBuds".into());
+    cfg.winutil.steam_order = vec![44, 22, 33];
+    cfg.winutil.steam_stars = vec![22];
     cfg.winutil.default_menu = true;
     let saved = Config::parse(&toml::to_string(&cfg).unwrap());
     assert_eq!(cfg.winutil, saved.winutil);

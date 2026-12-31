@@ -225,10 +225,11 @@ fn foot_height(st: &State) -> f32 {
 
 pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
     if let Some(h) = popup_height(st, q) {
-        return (328., (h + 24.).min(ctx.h - 24.));
+        let width = if q == Quick::Charge(None) { (st.receivers.len().max(2) as f32 * 152. + 24.).min(ctx.w - 24.) } else { 328. };
+        return (width, (h + 24.).min(ctx.h - 24.));
     }
     let h = match q {
-        Quick::Mix(_) | Quick::Swap | Quick::Charge(_) => unreachable!(),
+        Quick::Mix | Quick::Swap | Quick::Charge(_) => unreachable!(),
         Quick::Main => {
             let sliders = 1.0 + brightness(st, ctx).is_some() as u8 as f32;
             PAD * 2.0 + tiles_height(tiles(st, true).len(), WIDE) + sliders * 48.0 + small_height(st) + drives_height(st) + foot_height(st)
@@ -248,7 +249,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
 pub fn draw(ui: &mut Ui, q: Quick) {
     let a = ui.p.area().inset(PAD, PAD);
     match q {
-        Quick::Mix(_) | Quick::Swap | Quick::Charge(_) => ui.out.body = Some((ui.p.area().inset(12., 12.), popup_height(ui.st, q).unwrap())),
+        Quick::Mix | Quick::Swap | Quick::Charge(_) => ui.out.body = Some((ui.p.area().inset(12., 12.), popup_height(ui.st, q).unwrap())),
         Quick::Main => main(ui, a),
         Quick::Tray => {
             let mut a = a;
@@ -708,9 +709,9 @@ pub fn body(ui: &mut Ui, q: Quick) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     match q {
-        Quick::Mix(mode) => mix(ui, a, mode),
+        Quick::Mix => mix(ui, a),
         Quick::Charge(key) => charge(ui, a, key),
-        Quick::Swap => swap(ui, a),
+        Quick::Swap => swap(ui, a, false),
         Quick::Tray => {
             for i in every_tray(st) {
                 let r = a.cut_top(46.0).inset(0.0, 2.0);
@@ -921,83 +922,170 @@ fn sessions(ui: &mut Ui, mut a: Rect) {
 }
 
 fn popup_height(st: &State, q: Quick) -> Option<f32> {
-    let n = st.receivers.len();
     Some(match q {
-        Quick::Mix(0) => 66. + 40. * st.sound.sessions.len().max(1) as f32,
-        Quick::Mix(mode) => 48. + 44. * if mode == 1 { st.sound.devices.len() } else { st.sound.inputs.len() }.max(1) as f32,
+        Quick::Mix => mix_height(st),
         Quick::Charge(Some(_)) => 204.,
-        Quick::Charge(None) => 146. + 42. * n.saturating_sub(2) as f32,
-        Quick::Swap => {
-            if st.steam.list.is_empty() {
-                154.
-            } else {
-                80. + 52. * (st.steam.list.len() - 1) as f32
-            }
-        }
+        Quick::Charge(None) => 146.,
+        Quick::Swap => swap_height(st, false).clamp(150., 510.),
         _ => return None,
     })
 }
 fn popup(q: Quick) -> Act {
     Act::Open(What::Quick(q))
 }
-fn mix(ui: &mut Ui, mut a: Rect, mode: u8) {
+fn mixer_devices(st: &State, mic: bool) -> (&[smooth_platform::audio::Device], &str) {
+    if mic {
+        (&st.sound.inputs, &st.sound.input)
+    } else {
+        (&st.sound.devices, &st.sound.device)
+    }
+}
+fn drawer_height(st: &State) -> f32 {
+    st.mix_open.map_or(0., |mic| mixer_devices(st, mic).0.len().max(1) as f32 * 38. + 60.)
+}
+pub(super) fn mix_height(st: &State) -> f32 {
+    62. + drawer_height(st) + 42. * st.sound.sessions.len().max(1) as f32
+}
+fn device_face<'a>(st: &'a State, d: Option<&'a smooth_platform::audio::Device>, mic: bool) -> (char, &'a str, &'a str) {
+    let Some(d) = d else { return (if mic { g::MIC } else { g::SPEAKER }, tr("Not connected"), "") };
+    let label = st.audio_name(d);
+    let (name, sub) = label.split_once(" (").map(|(a, b)| (a, b.trim_end_matches(')'))).unwrap_or((label, ""));
+    let lower = d.name.to_lowercase();
+    let glyph = if mic {
+        g::MIC
+    } else if d.headphones || lower.contains("headset") || lower.contains("buds") {
+        g::HEADPHONES
+    } else if lower.contains("hdmi") || lower.contains("display") || lower.contains("nvidia") {
+        '\u{e7f4}'
+    } else {
+        g::SPEAKER
+    };
+    let sub = if sub.is_empty() && st.cfg.winutil.aliases.contains_key(&d.id) { d.name.split_once(" (").map_or(d.name.as_str(), |(_, s)| s.trim_end_matches(')')) } else { sub };
+    (glyph, name, sub)
+}
+fn mix_slider(ui: &mut Ui, mut line: Rect, label: &str, v: f32, muted: bool, action: Slide) {
+    let c = ui.c;
+    ui.right(&format!("{:.0}", v * 100.), line.cut_right(36.), 13., 600, c.dim);
+    line.cut_left(9.);
+    let v = v.clamp(0., 1.);
+    let x = line.x + 7. + (line.w - 14.) * v;
+    ui.p.fill(rect(line.x, line.cy() - 2.5, line.w, 5.), 2.5, c.track);
+    ui.p.fill(rect(line.x, line.cy() - 2.5, x - line.x, 5.), 2.5, if muted { c.faint } else { smooth_core::color::rgb(0x508ef6) });
+    ui.p.circle(x, line.cy() + 1., 8.5, smooth_core::color::Color::BLACK.alpha(0.18));
+    ui.p.circle(x, line.cy(), 7.5, smooth_core::color::Color::WHITE);
+    let spot = ui.spot(line.center(line.w - 14., 26.), label, 0., Act::Slide(action));
+    spot.glow = None;
+    spot.role = Role::Slider;
+    spot.value = v;
+    spot.tip = Some(label.into());
+}
+pub(super) fn mix(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let sound = &st.sound;
-    let header = a.cut_top(if mode == 0 { 56. } else { 40. });
-    if mode != 0 {
-        let mut h = header;
-        ui.icon_button(h.cut_left(36.), g::BACK, tr("Back"), popup(Quick::Mix(0)));
-        ui.icon_button(h.cut_right(36.), g::SETTINGS, tr("Quick settings"), Act::Open(What::Settings(Page::Quick)));
-        ui.text(if mode == 1 { tr("Play through") } else { tr("Microphone") }, h, 14., 600, c.text);
-        a.cut_top(8.);
-        let (devices, selected) = if mode == 1 { (&sound.devices, &sound.device) } else { (&sound.inputs, &sound.input) };
-        if devices.is_empty() {
-            ui.center(tr("Not connected"), a, 13., 400, c.dim);
-        }
-        for d in devices {
-            choice(ui, a.cut_top(44.).inset(0., 2.), st.audio_name(d), d.id == *selected, Act::Endpoint(d.id.clone()));
-        }
-        return;
-    }
+    let header = a.cut_top(50.);
     for (i, tile) in header.columns(2, 7.).into_iter().enumerate() {
         let mic = i == 1;
-        let dev = if mic { sound.inputs.iter().find(|d| d.id == sound.input) } else { sound.devices.iter().find(|d| d.id == sound.device) };
-        let label = dev.map_or(tr("Not connected"), |d| st.audio_name(d));
-        let (name, sub) = label.split_once(" (").map(|(a, b)| (a, b.trim_end_matches(')'))).unwrap_or((label, if mic { tr("Microphone") } else { tr("Sound") }));
-        ui.plate(tile, 14., c.card);
-        let mut q = tile.inset(4., 0.);
-        let icon = q.cut_left(36.);
-        let quiet = sound.quiet == Some(true);
-        let glyph = if mic {
-            if quiet {
-                g::MIC_OFF
-            } else {
-                g::MIC
-            }
-        } else if dev.is_some_and(|d| d.headphones) {
-            g::HEADPHONES
-        } else {
-            g::SPEAKER
-        };
-        ui.p.icon(glyph, icon, 18., if mic && quiet { c.bad } else { c.text });
-        if mic {
-            ui.spot(icon, if quiet { tr("Unmute") } else { tr("Mute microphones") }, 10., Act::Quiet(!quiet)).role = Role::Toggle(quiet);
+        let (devices, selected) = mixer_devices(st, mic);
+        let dev = devices.iter().find(|d| d.id == selected);
+        let (glyph, name, sub) = device_face(st, dev, mic);
+        let open = st.mix_open == Some(mic);
+        let muted = if mic { sound.quiet == Some(true) } else { sound.muted };
+        ui.plate(tile, 11., if open { c.raised } else { c.card });
+        let spot = ui.spot(tile, name, 11., Act::MixDrawer(mic));
+        spot.tip = dev.map(|d| d.name.clone());
+        spot.alt = Act::WinUtil(13);
+        let mut q = tile;
+        let icon = q.cut_left(41.).center(32., 32.);
+        if muted {
+            ui.p.fill(icon, 9., c.bad.alpha(0.2));
         }
-        let hit = if mic { q } else { tile };
-        ui.p.icon(g::DOWN, q.cut_right(20.), 10., c.dim);
-        q = q.inset(0., 7.);
-        ui.text(name, q.cut_top(23.), 14., 600, c.text);
-        ui.text(sub, q, 12., 400, c.dim);
-        let spot = ui.spot(hit, label, 12., popup(Quick::Mix(i as u8 + 1)));
-        spot.tip = Some(label.into());
-        spot.alt = Act::Open(What::Settings(Page::Quick));
+        ui.p.icon(
+            if !muted {
+                glyph
+            } else if mic {
+                g::MIC_OFF
+            } else if glyph == g::HEADPHONES {
+                glyph
+            } else {
+                g::MUTE
+            },
+            icon,
+            17.,
+            if muted { c.bad } else { c.text },
+        );
+        if muted && glyph == g::HEADPHONES {
+            ui.p.contours(&[vec![(0., 1.4), (1.4, 0.), (18., 16.6), (16.6, 18.)]], icon.center(18., 18.), c.bad);
+        }
+        let mute = if mic { Act::Quiet(!muted) } else { Act::Mute };
+        let text = if muted {
+            tr("Unmute")
+        } else if mic {
+            tr("Mute microphones")
+        } else {
+            tr("Mute")
+        };
+        let b = ui.spot(icon, text, 9., mute);
+        b.role = Role::Toggle(muted);
+        b.tip = Some(text.into());
+        ui.p.icon(if open { g::UP } else { g::DOWN }, q.cut_right(25.), 10., c.dim);
+        let sub = if muted { tr("Muted") } else { sub };
+        if !sub.is_empty() {
+            q = q.inset(0., 5.);
+            ui.text(name, q.cut_top(22.), 14., 600, c.text);
+            ui.text(sub, q, 12., 500, c.dim);
+        } else {
+            ui.text(name, q, 14., 600, c.text);
+        }
     }
-    a.cut_top(10.);
+    a.cut_top(6.);
+    if let Some(mic) = st.mix_open {
+        let (devices, selected) = mixer_devices(st, mic);
+        let drawer = a.cut_top(drawer_height(st));
+        ui.plate(drawer, 12., c.card);
+        let mut inner = drawer.inset(5., 4.);
+        if devices.is_empty() {
+            ui.center(tr("Not connected"), inner.cut_top(38.), 13., 500, c.dim);
+        }
+        for d in devices {
+            let row = inner.cut_top(38.);
+            let on = d.id == selected;
+            if on {
+                ui.p.fill(row, 9., smooth_core::color::rgb(0x508ef6).alpha(0.22));
+            }
+            let (glyph, name, sub) = device_face(st, Some(d), mic);
+            let mut q = row.inset(4., 0.);
+            ui.p.icon(glyph, q.cut_left(33.), 17., if on { c.text } else { c.dim });
+            q.cut_left(6.);
+            if on {
+                ui.p.icon(g::CHECK, q.cut_right(23.), 12., c.accent);
+            }
+            if !sub.is_empty() {
+                let w = (ui.p.measure(sub, 12., 500) + 6.).min(q.w * 0.49);
+                ui.right(sub, q.cut_right(w), 12., 500, c.dim);
+                q.cut_right(8.);
+            }
+            ui.text(name, q, 14., 600, c.text);
+            let spot = ui.spot(row, st.audio_name(d), 9., Act::Endpoint(d.id.clone()));
+            spot.role = Role::Radio(on);
+            spot.tip = Some(d.name.clone());
+        }
+        inner.cut_top(4.);
+        ui.p.fill(inner.cut_top(1.), 0., c.line);
+        let mut line = inner.inset(4., 0.);
+        let (glyph, _, _) = device_face(st, devices.iter().find(|d| d.id == selected), mic);
+        ui.p.icon(glyph, line.cut_left(34.), 17., c.dim);
+        if mic {
+            mix_slider(ui, line, tr("Microphone"), sound.input_volume, sound.quiet == Some(true), Slide::InputVolume)
+        } else {
+            mix_slider(ui, line, tr("Volume"), sound.volume, sound.muted, Slide::Volume)
+        }
+    }
+    a.cut_top(6.);
     if sound.sessions.is_empty() {
         ui.center(tr("Nothing is playing"), a, 13., 400, c.dim);
     }
     for s in &sound.sessions {
-        let mut line = a.cut_top(40.).inset(4., 0.);
+        let mut line = a.cut_top(42.).inset(8., 0.);
         let name = if s.exe.is_empty() { tr("System sounds").into() } else { st.app_name(&s.exe) };
         let icon = line.cut_left(34.).center(26., 26.);
         if s.exe.is_empty() {
@@ -1009,20 +1097,10 @@ fn mix(ui: &mut Ui, mut a: Rect, mode: u8) {
         b.tip = Some(name.clone());
         b.role = Role::Toggle(s.muted);
         if s.muted {
-            ui.p.icon(g::MIC_OFF, icon, 16., c.bad)
+            ui.p.fill(icon, 8., c.solid.alpha(0.68));
+            ui.p.icon(g::MUTE, icon, 16., c.bad);
         }
-        ui.right(&format!("{:.0}", s.volume * 100.), line.cut_right(36.), 13., 600, c.dim);
-        line.cut_left(12.);
-        let v = s.volume.clamp(0., 1.);
-        let x = line.x + 7. + (line.w - 14.) * v;
-        ui.p.fill(rect(line.x, line.cy() - 2.75, line.w, 5.5), 2.75, c.track);
-        ui.p.fill(rect(line.x, line.cy() - 2.75, x - line.x, 5.5), 2.75, if s.muted { c.faint } else { c.accent });
-        ui.p.circle(x, line.cy(), 7.5, c.text);
-        let spot = ui.spot(line, &name, 0., Act::Slide(Slide::App(s.exe.clone())));
-        spot.glow = None;
-        spot.role = Role::Slider;
-        spot.value = v;
-        spot.tip = Some(name);
+        mix_slider(ui, line, &name, s.volume, s.muted, Slide::App(s.exe.clone()));
     }
 }
 pub(super) fn remaining(d: &winutil::Battery) -> String {
@@ -1099,7 +1177,7 @@ fn charge(ui: &mut Ui, mut a: Rect, key: Option<u64>) {
         if let Some(d) = devices.iter().find(|d| device_key(&d.id) == k) {
             ui.p.icon(d.icon, h.cut_left(30.), 18., c.text);
             ui.right(&pct(d), h.cut_right(64.), 19., 600, color(d));
-            ui.text(&d.name, h, 14., 600, c.text);
+            ui.text(st.receiver_name(d), h, 14., 600, c.text);
             a.cut_top(6.);
             history(ui, a.cut_top(124.), &d.id);
             let detail = if d.charging || winutil::charge::hours(&d.id).is_some() { remaining(d) } else { tr("Last 7 days").into() };
@@ -1113,71 +1191,189 @@ fn charge(ui: &mut Ui, mut a: Rect, key: Option<u64>) {
         ui.empty(a, g::HEADPHONES, tr("Devices"), tr("Not connected"));
         return;
     }
-    let mut cards = a.cut_top(146.).columns(devices.len().min(2), 6.).into_iter();
-    for (i, d) in devices.iter().enumerate() {
-        let tile = if i < 2 { cards.next().unwrap() } else { a.cut_top(42.).inset(0., 2.) };
-        let mut r = tile;
-        if i < 2 {
-            let circle = r.cut_top(94.);
-            ui.p.ring(circle.cx(), circle.cy(), 37., 6., d.percent.unwrap_or_default() as f32 / 100., color(d), c.track);
-            ui.p.icon(d.icon, circle, 22., c.text);
-            ui.center(&pct(d), r.cut_top(28.), 21., 600, c.text);
-            ui.center(&d.name, r, 13., 500, c.dim);
-        } else {
-            ui.plate(r, 12., c.card);
-            r = r.inset(10., 0.);
-            ui.p.icon(d.icon, r.cut_left(30.), 17., c.text);
-            ui.right(&pct(d), r.cut_right(54.), 14., 600, color(d));
-            ui.text(&d.name, r, 13., 500, c.text);
-        }
-        let spot = ui.spot(tile, &d.name, 14., popup(Quick::Charge(Some(device_key(&d.id)))));
-        spot.tip = Some(remaining(d));
-        spot.alt = Act::WinUtil(1);
+    let n = devices.len();
+    let width = (a.w / n as f32).min(166.);
+    let area = a.center(width * n as f32, 146.);
+    for (tile, d) in area.columns(n, 4.).into_iter().zip(devices) {
+        battery_tile(ui, tile, d, false);
     }
 }
-fn swap(ui: &mut Ui, mut a: Rect) {
+pub(super) fn battery_tile(ui: &mut Ui, mut tile: Rect, d: &winutil::Battery, settings: bool) {
+    let (st, c) = (ui.st, ui.c);
+    let name = st.receiver_name(d);
+    let key = device_key(&d.id);
+    let on = settings && st.device_detail == Some(key);
+    if settings {
+        ui.plate(tile, 16., if on { c.raised } else { c.card });
+        tile = tile.inset(8., 6.);
+    }
+    let mut r = tile;
+    let circle = r.cut_top(94.);
+    let radius = (circle.w * 0.43).min(37.);
+    let color = match d.percent {
+        None => c.faint,
+        Some(_) if d.charging => c.good,
+        Some(0..=19) => c.bad,
+        Some(20..=49) => c.warn,
+        _ => c.good,
+    };
+    ui.p.ring(circle.cx(), circle.cy(), radius, 6., d.percent.unwrap_or_default() as f32 / 100., color, c.track);
+    ui.p.icon(d.icon, circle, 22., c.text);
+    ui.center(&d.percent.map_or("—".into(), |v| format!("{v}%")), r.cut_top(28.), 21., 600, c.text);
+    let font = if ui.p.measure(name, 13., 500) > r.w { 11. } else { 13. };
+    ui.center(name, r.cut_top(24.), font, 500, c.dim);
+    let spot = ui.spot(tile, name, 14., if settings { Act::DeviceDetail(key) } else { popup(Quick::Charge(Some(key))) });
+    spot.tip = Some(format!("{name} · {}", remaining(d)));
+    spot.alt = Act::WinUtil(1);
+}
+fn steam_list(st: &State, settings: bool) -> Vec<&smooth_platform::swap::User> {
+    let prefs = &st.cfg.winutil;
+    let search = st.draft(Field::SwapSearch).trim().to_lowercase();
+    let mut list = st
+        .steam
+        .list
+        .iter()
+        .filter(|u| settings || Some(u.id) != st.steam.active && (search.is_empty() || u.persona.to_lowercase().contains(&search) || u.login.to_lowercase().contains(&search)))
+        .collect::<Vec<_>>();
+    if settings || st.swap_sort == 0 {
+        let order = st.steam.ordered(&prefs.steam_order);
+        list.sort_by_key(|u| order.iter().position(|&id| u.id == id));
+    } else if st.swap_sort == 2 {
+        list.sort_by_cached_key(|u| u.persona.to_lowercase());
+    }
+    if !settings && st.swap_sort == 0 && prefs.steam_order.is_empty() {
+        list.sort_by_key(|u| !prefs.steam_stars.contains(&u.id));
+    }
+    list
+}
+pub(super) fn swap_height(st: &State, settings: bool) -> f32 {
+    if st.steam.list.is_empty() {
+        return 150.;
+    }
+    let active = if st.steam.active.is_some() { 82. } else { 0. };
+    active + if settings { 12. } else { 44. } + steam_list(st, settings).len().max(1) as f32 * 60.
+}
+fn avatar(st: &State, u: &smooth_platform::swap::User) -> Option<std::rc::Rc<smooth_compose::Bitmap>> {
+    if st.steam.folder.as_os_str().is_empty() {
+        return None;
+    }
+    st.icon(&format!("{}{}", crate::icons::FACE, st.steam.avatar(u.id)))
+}
+fn face(ui: &Ui, u: &smooth_platform::swap::User, r: Rect) {
+    if let Some(b) = avatar(ui.st, u) {
+        ui.p.image(&b, r, r.w * 0.26, 1.);
+    } else {
+        let color = smooth_core::color::Color::from_hsl((u.id % 360) as f32, 0.42, 0.36);
+        ui.p.fill(r, r.w * 0.26, color);
+        ui.center(&u.login.chars().take(1).collect::<String>().to_uppercase(), r, r.h * 0.47, 600, smooth_core::color::Color::WHITE);
+    }
+}
+fn account_name(u: &smooth_platform::swap::User) -> &str {
+    if u.persona.is_empty() {
+        &u.login
+    } else {
+        &u.persona
+    }
+}
+fn last_seen(t: u64) -> String {
+    if t == 0 {
+        return String::new();
+    }
+    let hours = (smooth_platform::util::now() as u64).saturating_sub(t) / 3600;
+    match hours {
+        0 => tr("now").into(),
+        1..=23 => format!("{hours} h"),
+        24..=167 => format!("{} d", hours / 24),
+        _ => format!("{} w", hours / 168),
+    }
+}
+pub(super) fn swap(ui: &mut Ui, mut a: Rect, settings: bool) {
+    use smooth_core::color::{rgb, Color};
     let (st, c) = (ui.st, ui.c);
     if st.steam.list.is_empty() {
         ui.empty(a, g::APPS, "Swap", tr("Sign in to Steam first"));
         return;
     }
-    for (i, user) in st.steam.list.iter().enumerate() {
-        let active = Some(user.id) == st.steam.active;
-        let first = i == 0;
-        let card = a.cut_top(if first { 80. } else { 52. }).inset(0., 3.);
-        ui.plate(card, 14., if first { c.raised } else { c.card });
-        let mut r = card.inset(10., 0.);
-        let size = if first { 48. } else { 32. };
-        let icon = r.cut_left(size).center(size, size);
-        let path = st.steam.folder.join(format!("config/avatarcache/{}.png", user.id));
-        if path.is_file() {
-            ui.picture(&IconRef::File(format!("preview:{}", path.display())), icon)
+    if let Some(u) = st.steam.list.iter().find(|u| Some(u.id) == st.steam.active) {
+        let card = a.cut_top(82.);
+        let tint = avatar(st, u)
+            .and_then(|b| {
+                let pixels = b.bgra.as_chunks::<4>().0.iter().step_by(5).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect::<Vec<_>>();
+                smooth_core::color::accent(&pixels)
+            })
+            .unwrap_or(rgb(0x8752bd));
+        let (h, _, _) = tint.hsl();
+        let color = Color::from_hsl(h, 0.70, 0.40);
+        let base = rgb(0x18181b);
+        ui.p.fill_gradient(card, 12., &[(0., base.mix(color, 0.74)), (1., base.mix(color, 0.21))], true);
+        ui.p.stroke(card.inset(0.5, 0.5), 12., 1., Color::WHITE.alpha(0.09));
+        let mut t = card.inset(13., 0.);
+        face(ui, u, t.cut_left(54.).center(54., 54.));
+        t.cut_left(13.);
+        ui.text(account_name(u), rect(t.x, t.cy() - 24., t.w, 25.), 18., 600, Color::WHITE);
+        ui.p.circle(t.x + 3.5, t.cy() + 12., 3.5, rgb(0x32c871));
+        ui.text(&u.login, rect(t.x + 13., t.cy() + 1., t.w - 13., 22.), 13., 500, Color::WHITE.alpha(0.76));
+        ui.spot(card, account_name(u), 12., Act::Url("steam://open/main".into())).tip = Some(tr("Signed in").into());
+    }
+    if settings {
+        a.cut_top(12.);
+    } else {
+        let mut head = a.cut_top(44.).inset(5., 4.);
+        ui.icon_button(head.cut_right(32.), if st.swap_search { g::CLOSE } else { g::SEARCH }, tr("Search"), Act::SwapSearch);
+        if st.swap_search {
+            ui.field(head, Field::SwapSearch, tr("Search"), None, 13.);
         } else {
-            ui.p.fill(icon, 10., c.track);
-            ui.center(&user.login.chars().take(1).collect::<String>().to_uppercase(), icon, 17., 600, c.text);
+            let label = match st.swap_sort {
+                2 => "A–Z",
+                0 if !st.cfg.winutil.steam_order.is_empty() || !st.cfg.winutil.steam_stars.is_empty() => tr("Pinned"),
+                _ => tr("Recent"),
+            };
+            let w = ui.p.measure(label, 13., 600) + 36.;
+            let mut r = head.cut_left(w);
+            ui.spot(r, label, 8., Act::Open(What::Menu(Menu::SteamSort))).alt = Act::WinUtil(16);
+            ui.p.icon(g::DOWN, r.cut_right(21.), 10., c.dim);
+            ui.text(label, r.inset(5., 0.), 13., 600, c.dim);
         }
-        if active {
-            ui.p.circle(icon.right() - 2., icon.bottom() - 2., 5., c.good);
+    }
+    let list = steam_list(st, settings);
+    if list.is_empty() {
+        ui.center(tr("Nothing found"), a.cut_top(52.), 13., 400, c.dim);
+    }
+    for (i, u) in list.iter().enumerate() {
+        let row = a.cut_top(60.);
+        let mut t = row.inset(9., 0.);
+        let name = account_name(u);
+        let star = st.cfg.winutil.steam_stars.contains(&u.id);
+        if settings {
+            for (can, up) in [(i + 1 < list.len(), false), (i > 0, true)] {
+                let button = t.cut_right(34.).center(32., 32.);
+                if can {
+                    ui.icon_button(button, if up { g::UP } else { g::DOWN }, if up { tr("Move up") } else { tr("Move down") }, Act::SteamMove(u.id, up));
+                }
+            }
+            let mark = t.cut_right(38.).center(32., 32.);
+            ui.p.icon(if star { '\u{e735}' } else { '\u{e734}' }, mark, 15., if star { c.warn } else { c.dim });
+            ui.spot(mark, name, 8., Act::SteamStar(u.id)).role = Role::Toggle(star);
+        } else {
+            let action = if u.remembered { Act::Steam(u.id) } else { Act::Url("steam://open/main".into()) };
+            let spot = ui.spot(row, name, 9., action);
+            spot.alt = Act::SteamStar(u.id);
+            spot.tip = Some(u.login.clone());
+            ui.right(&last_seen(u.time), t.cut_right(44.), 12., 500, c.faint);
         }
-        r.cut_left(12.);
-        ui.p.icon(if active { g::CHECK } else { '\u{e8ab}' }, r.cut_right(25.), 15., if active { c.good } else { c.dim });
-        let name = if user.persona.is_empty() { &user.login } else { &user.persona };
-        ui.text(name, rect(r.x, r.cy() - 20., r.w, 22.), if first { 16. } else { 14. }, 600, c.text);
-        ui.text(
-            if active {
-                tr("Signed in")
-            } else if !user.remembered {
-                tr("Sign in to Steam first")
-            } else {
-                &user.login
-            },
-            rect(r.x, r.cy() + 2., r.w, 18.),
-            12.,
-            400,
-            c.dim,
-        );
-        let action = if active || !user.remembered { Act::Url("steam://open/main".into()) } else { Act::Steam(user.id) };
-        ui.spot(card, name, 14., action).tip = Some(user.login.clone());
+        face(ui, u, t.cut_left(36.).center(36., 36.));
+        t.cut_left(11.);
+        let mut top = rect(t.x, t.cy() - 21., t.w, 22.);
+        if star && !settings {
+            let w = ui.p.measure(name, 15., 600).min(top.w - 20.);
+            ui.p.icon('\u{e735}', rect(top.x + w + 4., top.y, 15., top.h), 11., rgb(0xffc654));
+            top.w -= 20.;
+        }
+        ui.text(name, top, 15., 600, c.text);
+        ui.text(if !u.remembered { tr("Sign in to Steam first") } else { &u.login }, rect(t.x, t.cy() + 1., t.w, 20.), 13., 500, c.dim);
+        if i + 1 < list.len() {
+            ui.p.fill(rect(row.x + 9., row.bottom() - 0.5, row.w - 18., 1.), 0., c.line);
+        }
     }
 }
 #[cfg(test)]
@@ -1205,13 +1401,27 @@ mod tests {
         let ctx = screen(1080.);
         let easel = Easel::new();
         st.sound.quiet = Some(false);
-        let out = easel.draw(&st, ctx, (304., 106.), |ui| body(ui, Quick::Mix(0)));
-        for mode in [1, 2] {
-            assert!(out.spots.iter().any(|b| matches!(b.act,Act::Open(What::Quick(Quick::Mix(m))) if m==mode)));
+        let out = easel.draw(&st, ctx, (304., 106.), |ui| body(ui, Quick::Mix));
+        for mode in [false, true] {
+            assert!(out.spots.iter().any(|b| matches!(b.act,Act::MixDrawer(m) if m==mode)));
         }
         assert!(out.spots.iter().any(|b| matches!(b.act, Act::Quiet(true))));
-        st.receivers = ["left", "right"].map(|id| winutil::Battery { id: id.into(), name: "Buds".into(), percent: Some(50), charging: false, icon: 'B' }).to_vec();
-        let out = easel.draw(&st, ctx, (304., 146.), |ui| body(ui, Quick::Charge(None)));
+        let hit = |x, y| &out.spots.iter().rfind(|b| b.r.contains(x, y)).unwrap().act;
+        assert!(matches!(hit(20., 25.), Act::Mute));
+        assert!(matches!(hit(2., 2.), Act::MixDrawer(false)));
+        assert!(matches!(hit(176., 25.), Act::Quiet(true)));
+        assert!(matches!(hit(258., 27.), Act::MixDrawer(true)));
+        st.mix_open = Some(false);
+        st.sound.devices = ["a", "b"].map(|id| smooth_platform::audio::Device { id: id.into(), name: id.into(), ..Default::default() }).to_vec();
+        let out = easel.draw(&st, ctx, (304., mix_height(&st)), |ui| body(ui, Quick::Mix));
+        let rows: Vec<_> = out.spots.iter().filter(|b| matches!(b.act, Act::Endpoint(_))).collect();
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0].r.y >= 50. && rows[1].r.y > rows[0].r.y);
+        st.receivers = ["left", "right", "third"].map(|id| winutil::Battery { id: id.into(), name: "Buds".into(), percent: Some(50), charging: false, icon: 'B' }).to_vec();
+        let out = easel.draw(&st, ctx, (456., 146.), |ui| body(ui, Quick::Charge(None)));
+        let cards: Vec<_> = out.spots.iter().filter(|b| matches!(b.act, Act::Open(What::Quick(Quick::Charge(Some(_)))))).collect();
+        assert_eq!(cards.len(), 3);
+        assert!(cards.windows(2).all(|p| p[0].r.y == p[1].r.y && p[0].r.x < p[1].r.x));
         for d in &st.receivers {
             assert!(out.spots.iter().any(|b| matches!(b.act,Act::Open(What::Quick(Quick::Charge(Some(k)))) if k==device_key(&d.id))));
         }

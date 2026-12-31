@@ -820,7 +820,7 @@ impl App {
             self.player_watch = player;
         }
         let mixing = match self.panel() {
-            Some(What::Quick(Quick::Sound | Quick::Mix(_))) => true,
+            Some(What::Quick(Quick::Sound | Quick::Mix) | What::Settings(Page::WinUtil(13))) => true,
             Some(What::Quick(Quick::Main)) => self.st.mixer,
             Some(What::Home) => self.st.cfg.home.media && self.st.track.is_some(),
             Some(What::Player) => true,
@@ -1582,6 +1582,7 @@ impl App {
         match m {
             Msg::WinUtil(event) => match event {
                 winutil::Event::BatteryAlert(id, name, p) => {
+                    let name = self.st.cfg.winutil.device_names.get(&id).cloned().unwrap_or(name);
                     self.say(if p == 100 { tr("Fully charged") } else { tr("Low battery") }, &format!("{name} · {p}%"));
                     if let Some(t) = &mut self.st.toast {
                         t.to = To::Battery(device_key(&id));
@@ -1598,7 +1599,7 @@ impl App {
                     }
                 }
                 winutil::Event::Popup(id) => {
-                    let q = if id == 16 { Quick::Swap } else { Quick::Mix(0) };
+                    let q = if id == 16 { Quick::Swap } else { Quick::Mix };
                     if matches!(self.panel(),Some(What::Quick(v)) if *v==q) {
                         self.close(true)
                     } else {
@@ -1684,7 +1685,7 @@ impl App {
             Msg::Sound(mut s) => {
                 let louder = s.stepped.take().and_then(|(exe, v)| Some((st.owner.get(&st.wins.iter().find(|w| w.exe == exe)?.hwnd)?.clone(), v)));
                 // While a slider is being dragged it knows better.
-                let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
+                let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::InputVolume | Slide::App(_), ..));
                 if !mine && st.sound != s {
                     let turned = st.sound.device == s.device && (st.sound.volume, st.sound.muted) != (s.volume, s.muted);
                     smooth_platform::indicator::volume_ends(s.volume <= 0.0 || s.volume >= 1.0);
@@ -2769,7 +2770,7 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
-            What::Quick(Quick::Mix(_) | Quick::Swap | Quick::Charge(_)) => Island::WinUtil,
+            What::Quick(Quick::Mix | Quick::Swap | Quick::Charge(_)) => Island::WinUtil,
             What::Weather | What::Calendar | What::Quick(_) => Island::Status,
             What::Start if floats(&self.st, &what) => Island::Apps,
             What::Windows(_) => Island::Apps,
@@ -2810,6 +2811,14 @@ impl App {
         }
         // Choosing the page that is there already ends a search for a setting.
         if fresh || was || matches!(what, What::Settings(_)) {
+            self.st.mix_open = None;
+            self.st.device_detail = None;
+            if matches!(what, What::Quick(Quick::Swap) | What::Settings(Page::WinUtil(16))) {
+                self.st.steam = os::swap::accounts();
+                self.st.swap_sort = 0;
+                self.st.swap_search = false;
+                self.st.drafts.remove(&Field::SwapSearch);
+            }
             self.prepare(&what);
         }
         self.dirty |= topic::VIEW;
@@ -2845,7 +2854,7 @@ impl App {
     fn watch(&mut self, panel: Option<&What>) {
         let main = matches!(panel, Some(What::Quick(Quick::Main)));
         let has = |t| main && self.st.cfg.quick.tiles.contains(&t);
-        let microphones = has(Tile::Microphones) || matches!(panel, Some(What::Quick(Quick::Mix(_))));
+        let microphones = has(Tile::Microphones) || matches!(panel, Some(What::Quick(Quick::Mix) | What::Settings(Page::WinUtil(13))));
         let net = net::Watch { hotspot: has(Tile::Hotspot), vpn: has(Tile::Vpn) || matches!(panel, Some(What::Quick(Quick::Vpn))) };
         if std::mem::replace(&mut self.microphones, microphones) != microphones {
             let _ = self.to.audio.send(audio::Cmd::WatchMicrophones(microphones));
@@ -2892,8 +2901,7 @@ impl App {
                 let _ = self.to.power.send(power::Pick::Refresh);
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {
-                    Quick::Swap => self.st.steam = os::swap::accounts(),
-                    Quick::Mix(_) => {
+                    Quick::Mix => {
                         let _ = self.to.audio.send(audio::Cmd::Refresh);
                     }
                     Quick::Wifi | Quick::Bluetooth => {
@@ -2931,6 +2939,10 @@ impl App {
                 let c = &self.st.cfg;
                 for (i, key) in c.winutil.mixer_keys.iter().enumerate() {
                     self.st.drafts.insert(Field::MixerKey(i), TextBox::new(key));
+                }
+                self.st.drafts.retain(|f, _| !matches!(f, Field::DeviceName(_) | Field::Alias(_)));
+                for (id, name) in &c.winutil.device_names {
+                    self.st.drafts.insert(Field::DeviceName(device_key(id)), TextBox::new(name));
                 }
                 for (id, name) in &c.winutil.aliases {
                     self.st.drafts.insert(Field::Alias(device_key(id)), TextBox::new(name));
@@ -3075,8 +3087,7 @@ impl App {
         self.shown.panel.as_ref().is_some_and(|p| {
             p.monitor == monitor
                 && (p.what == *w
-                    || matches!((&p.what, w), (What::Quick(Quick::Mix(_)), What::Quick(Quick::Mix(_))))
-                    || matches!((&p.what,w),(What::Quick(a),What::Quick(b)) if !matches!(a,Quick::Mix(_)|Quick::Swap|Quick::Charge(_)) && !matches!(b,Quick::Mix(_)|Quick::Swap|Quick::Charge(_))))
+                    || matches!((&p.what,w),(What::Quick(a),What::Quick(b)) if !matches!(a,Quick::Mix|Quick::Swap|Quick::Charge(_)) && !matches!(b,Quick::Mix|Quick::Swap|Quick::Charge(_))))
         })
     }
 

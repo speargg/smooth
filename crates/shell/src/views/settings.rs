@@ -103,7 +103,11 @@ pub fn draw(ui: &mut Ui, p: Page) {
         }
         ui.spot(r, name, 12.0, action).role = Role::Radio(on);
         let mut q = r.inset(11.0, 0.0);
-        ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
+        if x == Page::WinUtil(16) {
+            super::bar::steam_mark(ui, q.cut_left(18.).center(17., 17.));
+        } else {
+            ui.p.icon(gl, q.cut_left(18.0), 15.0, if on { c.accent } else { c.dim });
+        }
         q.cut_left(11.0);
         ui.text(name, q, 13.0, if on { 600 } else { 400 }, c.text);
         if x == Page::About && ui.st.update.newer().is_some() {
@@ -125,6 +129,11 @@ pub fn draw(ui: &mut Ui, p: Page) {
         let title = if winutil::modules().iter().any(|m| m.name == t.title) || t.title == "Home" { name } else { &t.title };
         ui.text(title, head, 20., 600, c.text);
         a.cut_top(8.);
+        if matches!(t.current, 1 | 13 | 16) {
+            let h = 1e5 - fill(ui, rect(0., 0., a.w, 1e5), true, Page::WinUtil(t.current));
+            ui.out.body = Some((a, h + 12.));
+            return;
+        }
         let height = winutil::content_height(ui.p.area().h.round() as i32);
         ui.out.body = Some((a, height as f32));
         return;
@@ -141,7 +150,12 @@ pub fn draw(ui: &mut Ui, p: Page) {
 
 pub fn body(ui: &mut Ui, p: Page) {
     if matches!(p, Page::WinUtil(_)) && !finding(ui.st) {
-        super::tools::draw(ui);
+        let id = winutil::view().current;
+        if matches!(id, 1 | 13 | 16) {
+            fill(ui, ui.p.area(), false, Page::WinUtil(id));
+        } else {
+            super::tools::draw(ui);
+        }
         return;
     }
     let a = ui.p.area();
@@ -629,6 +643,29 @@ pub fn reset(p: Page) -> (&'static str, Vec<&'static str>) {
 }
 
 fn rows(l: &mut List, p: Page) {
+    if let Page::WinUtil(id) = p {
+        match id {
+            1 => devices(l),
+            13 => {
+                let r = l.a.cut_top(super::quick::mix_height(l.ui.st));
+                if !l.dry {
+                    super::quick::mix(l.ui, r);
+                }
+                mixer_fields(l);
+            }
+            16 => {
+                let r = l.a.cut_top(super::quick::swap_height(l.ui.st, true));
+                if !l.dry {
+                    super::quick::swap(l.ui, r, true);
+                }
+                if !l.ui.st.cfg.winutil.steam_order.is_empty() {
+                    l.button(tr("Recent"), "", tr("Reset"), Act::Set(Rc::new(|c| c.winutil.steam_order.clear())));
+                }
+            }
+            _ => {}
+        }
+        return;
+    }
     page_rows(l, p);
     let (what, keys) = reset(p);
     let cfg = &l.ui.st.cfg;
@@ -1027,7 +1064,7 @@ fn islands(l: &mut List) {
         for d in &st.receivers {
             let id = d.id.clone();
             let detail = d.percent.map_or_else(|| tr("Not connected").to_string(), |v| percent(u32::from(v)));
-            l.switch(&d.name, &detail, cfg.winutil.devices.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
+            l.switch(st.receiver_name(d), &detail, cfg.winutil.devices.contains(&id), Act::Set(Rc::new(move |c| WinUtil::toggle(&mut c.winutil.devices, id.clone()))));
         }
         for key in cfg.winutil.devices.iter().filter(|id| !st.receivers.iter().any(|d| d.id == **id)) {
             let id = key.clone();
@@ -1168,6 +1205,54 @@ fn home(l: &mut List) {
     l.pick(tr("Remind before events"), tr("Minutes"), picks!(cfg.home.remind_minutes, home.remind_minutes; tr("Off") => 0, "5" => 5, "10" => 10, "15" => 15, "30" => 30, "60" => 60));
 }
 
+fn mixer_fields(l: &mut List) {
+    let st = l.ui.st;
+    l.section("Mixer");
+    for (i, label) in [tr("Open mixer"), tr("Mute microphones"), tr("Next audio output")].iter().enumerate() {
+        l.field(label, tr("Modifiers + letter or digit"), Field::MixerKey(i), ["Ctrl+Alt+M", "Ctrl+Alt+K", "Ctrl+Alt+O"][i]);
+    }
+    for d in st.sound.devices.iter().chain(&st.sound.inputs) {
+        l.field(&d.name, if st.sound.inputs.contains(d) { tr("Microphone") } else { tr("Sound") }, Field::Alias(device_key(&d.id)), tr("Custom name"));
+    }
+}
+fn devices(l: &mut List) {
+    let st = l.ui.st;
+    let action = |id| Act::DeviceControl(String::new(), id);
+    for row in st.receivers.chunks(2) {
+        let tiles = l.a.cut_top(206.).columns(2, 10.);
+        if !l.dry {
+            for (mut tile, d) in tiles.into_iter().zip(row) {
+                let field = tile.cut_bottom(47.).inset(5., 6.);
+                super::quick::battery_tile(l.ui, tile, d, true);
+                l.ui.field(field, Field::DeviceName(device_key(&d.id)), tr("Custom name"), None, 13.);
+            }
+        }
+        if let Some(d) = row.iter().find(|d| st.device_detail == Some(device_key(&d.id))) {
+            let chart = l.a.cut_top(144.).inset(0., 6.);
+            let mut controls = l.a.cut_top(48.);
+            if !l.dry {
+                super::quick::history(l.ui, chart, &d.id);
+                let cmd = |n| Act::DeviceControl(d.id.clone(), n);
+                for (id, glyph, label) in [(13, g::DOWN, tr("Move down")), (12, g::UP, tr("Move up")), (11, '\u{e898}', "Move to top")] {
+                    l.ui.icon_button(controls.cut_right(36.), glyph, label, cmd(id));
+                }
+                for (i, glyph) in ['\u{e777}', '\u{e962}', '\u{e7f6}', '\u{e765}', '\u{e7fc}', '\u{e83f}'].into_iter().enumerate() {
+                    let b = controls.cut_left((chart.w / 10.).min(39.));
+                    if glyph == d.icon {
+                        l.ui.chosen(b.center(32., 32.), 10., 0.22);
+                    }
+                    l.ui.icon_button(b, glyph, tr("Symbols too"), cmd(20 + i as i32));
+                }
+            }
+        }
+    }
+    let (low, full) = winutil::battery_alerts();
+    l.button(tr("Devices"), "", tr("Refresh"), action(1));
+    l.button(tr("Reset the layout"), "", tr("Reset"), action(4));
+    l.section(tr("Notifications"));
+    l.switch(tr("Low battery"), "15%", low, action(3));
+    l.switch(tr("Fully charged"), "100%", full, action(2));
+}
 fn quick(l: &mut List) {
     let st = l.ui.st;
     let there = |t: &Tile, wide| t.wide() == wide && super::quick::useful(st, *t);
@@ -1182,13 +1267,7 @@ fn quick(l: &mut List) {
         }
     }
     l.toggle(tr("Sticks and disks to eject"), tr("A line for each one, only while it is plugged in"), st.cfg.quick.drives, |c| c.quick.drives ^= true);
-    l.section("Mixer");
-    for (i, label) in [tr("Open mixer"), tr("Mute microphones"), tr("Next audio output")].iter().enumerate() {
-        l.field(label, tr("Modifiers + letter or digit"), Field::MixerKey(i), ["Ctrl+Alt+M", "Ctrl+Alt+K", "Ctrl+Alt+O"][i]);
-    }
-    for d in st.sound.devices.iter().chain(&st.sound.inputs) {
-        l.field(&d.name, if st.sound.inputs.contains(d) { tr("Microphone") } else { tr("Sound") }, Field::Alias(device_key(&d.id)), tr("Custom name"));
-    }
+    mixer_fields(l);
     l.section(tr("Sliders"));
     l.toggle(tr("Show percentages"), "", st.cfg.quick.percent, |c| c.quick.percent ^= true);
     l.toggle(tr("One brightness slider for all screens"), "", st.cfg.quick.all_screens, |c| c.quick.all_screens ^= true);
@@ -1649,6 +1728,9 @@ mod tests {
             "bar.tray_order",
             "bar.by_tray",
             "bar.tray_hidden",
+            "winutil.device_names",
+            "winutil.steam_order",
+            "winutil.steam_stars",
             "winutil.aliases",
             "pill.words",
             "pill.quiet",

@@ -67,6 +67,16 @@ pub struct Accounts {
     pub active: Option<u64>,
     pub folder: PathBuf,
 }
+impl Accounts {
+    pub fn ordered(&self, saved: &[u64]) -> Vec<u64> {
+        let mut ids = self.list.iter().map(|u| u.id).collect::<Vec<_>>();
+        ids.sort_by_key(|id| saved.iter().position(|v| v == id).unwrap_or(usize::MAX));
+        ids
+    }
+    pub fn avatar(&self, id: u64) -> String {
+        self.folder.join("config").join("avatarcache").join(format!("{id}.png")).to_string_lossy().into_owned()
+    }
+}
 pub fn accounts() -> Accounts {
     let Some(folder) = root() else { return Accounts::default() };
     let mut list = fs::read_to_string(folder.join("config/loginusers.vdf")).map(|s| users(&s)).unwrap_or_default();
@@ -175,4 +185,10 @@ fn selects_only_the_requested_account() {
         }
     }
     assert!(next.contains("\"Other\" \"keep\""));
+}
+
+#[test]
+fn remembered_order_survives_discovery_changes() {
+    let a = Accounts { list: [3, 2, 1].map(|id| User { id, ..Default::default() }).to_vec(), ..Default::default() };
+    assert_eq!(a.ordered(&[1, 4, 2]), [1, 2, 3]);
 }

@@ -619,6 +619,20 @@ fn busy(f: &mut Flow, form: Meters, glyph: char, load: Option<f32>, lately: &std
     f.add(52.0, |ui, r| curve(ui, rect(r.x, 11.0, r.w, r.h - 22.0), lately, 30, 1.6));
 }
 
+pub(super) fn steam_mark(ui: &Ui, r: Rect) {
+    let col = ui.c.text;
+    let k = r.w / 20.;
+    let ring = |x: f32, y: f32, radius: f32, width: f32| ui.p.arc(r.x + x * k, r.y + y * k, radius * k, width * k, 0., 1., col);
+    ring(13.9, 6.1, 4.35, 1.55);
+    ui.p.circle(r.x + 13.9 * k, r.y + 6.1 * k, 2.52 * k, col);
+    ring(6.7, 14.4, 3.35, 1.3);
+    ui.p.contours(
+        &[[(0., 10.), (7.5, 13.), (6.4, 16.), (0., 13.1)].map(|(x, y)| (x * k, y * k)).to_vec(), [(6., 11.), (9.4, 5.6), (14., 10.5), (10., 14.)].map(|(x, y)| (x * k, y * k)).to_vec()],
+        r,
+        col,
+    );
+    ui.p.circle(r.x + 6.7 * k, r.y + 14.4 * k, 1.75 * k, col);
+}
 fn utilities(f: &mut Flow, st: &State) {
     let cfg = &st.cfg.winutil;
     let c = f.c;
@@ -637,11 +651,15 @@ fn utilities(f: &mut Flow, st: &State) {
     }
     for m in cfg.modules.iter().filter_map(|id| winutil::modules().iter().find(|m| m.id == *id)) {
         f.add(32., |ui, r| {
-            ui.p.icon(m.glyph, r, 17., c.text);
+            if m.id == 16 {
+                steam_mark(ui, r.center(19., 19.))
+            } else {
+                ui.p.icon(m.glyph, r, 17., c.text);
+            }
             let name = tr(&m.name);
             let act = match m.id {
                 1 => Act::Toggle(What::Quick(Quick::Charge(None))),
-                13 => Act::Toggle(What::Quick(Quick::Mix(0))),
+                13 => Act::Toggle(What::Quick(Quick::Mix)),
                 16 => Act::Toggle(What::Quick(Quick::Swap)),
                 _ => Act::WinUtil(m.id),
             };

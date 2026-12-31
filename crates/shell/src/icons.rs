@@ -49,3 +49,21 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     let app = || apps::icon(key, SIZE.load(Relaxed), LIGHT.load(Relaxed));
     own.or_else(app).or_else(|| apps::sender_icon(key)).or_else(|| window.and_then(wins::icon)).map(round)
 }
+
+/// Optional local check. Only prints counts, never account names or paths.
+#[test]
+#[ignore = "requires local Steam accounts with cached avatars"]
+fn local_steam_avatars() {
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+    unsafe {
+        CoInitializeEx(None, COINIT_MULTITHREADED).unwrap();
+    }
+    let steam = smooth_platform::swap::accounts();
+    let loaded = steam.list.iter().filter(|u| load(&format!("{FACE}{}", steam.avatar(u.id)), None).is_some_and(|p| p.w > 1 && p.h > 1)).count();
+    unsafe {
+        CoUninitialize();
+    }
+    println!("Decoded {loaded} of {} local Steam avatars", steam.list.len());
+    assert!(!steam.list.is_empty());
+    assert_eq!(loaded, steam.list.len());
+}

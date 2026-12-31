@@ -84,7 +84,7 @@ pub use flyout::{commands, editing, hide, input, open, preview_page, video_activ
 pub use render::composition::Draw;
 pub use windows_sys::Win32::Foundation::RECT as Bounds;
 
-pub use flyout::{mixer_keys, select};
+pub use flyout::{battery_alerts, device_control, mixer_keys, select};
 pub use led::configure as configure_lighting;
 
 pub use flyout::{content_height, scrolled, take_scroll};

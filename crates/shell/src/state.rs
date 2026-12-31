@@ -63,7 +63,7 @@ pub enum What {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quick {
-    Mix(u8),
+    Mix,
     Charge(Option<u64>),
     Swap,
     Main,
@@ -77,6 +77,7 @@ pub enum Quick {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
+    SteamSort,
     ToolChoices(i32, i32, Vec<String>, usize),
     App(String),
     /// An app with an icon for each window, and this one.
@@ -169,6 +170,8 @@ pub enum Tab {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
+    DeviceName(u64),
+    SwapSearch,
     Alias(u64),
     MixerKey(usize),
     Search,
@@ -196,6 +199,7 @@ pub enum Field {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Slide {
+    InputVolume,
     Volume,
     Brightness(isize),
     App(String),
@@ -372,6 +376,13 @@ pub enum Act {
     Forget(String),
     Output(String),
     Endpoint(String),
+    MixDrawer(bool),
+    DeviceDetail(u64),
+    DeviceControl(String, i32),
+    SwapSort(u8),
+    SwapSearch,
+    SteamMove(u64, bool),
+    SteamStar(u64),
     Steam(u64),
     Mixer,
     Mute,
@@ -677,6 +688,10 @@ pub struct State {
     pub sound: os::audio::Sound,
     pub mixer: bool,
     pub net: os::net::Net,
+    pub mix_open: Option<bool>,
+    pub device_detail: Option<u64>,
+    pub swap_sort: u8,
+    pub swap_search: bool,
     pub charge_demo: bool,
     pub steam: os::swap::Accounts,
     pub receivers: Vec<winutil::Battery>,
@@ -902,6 +917,10 @@ impl State {
             sound: Default::default(),
             mixer: false,
             net: Default::default(),
+            mix_open: None,
+            device_detail: None,
+            swap_sort: 0,
+            swap_search: false,
             charge_demo: false,
             steam: Default::default(),
             receivers: vec![],
@@ -1535,6 +1554,9 @@ pub fn device_key(id: &str) -> u64 {
     h.finish()
 }
 impl State {
+    pub fn receiver_name<'a>(&'a self, d: &'a winutil::Battery) -> &'a str {
+        self.cfg.winutil.device_names.get(&d.id).map_or(&d.name, String::as_str)
+    }
     pub fn audio_name<'a>(&'a self, d: &'a os::audio::Device) -> &'a str {
         self.cfg.winutil.aliases.get(&d.id).map_or(&d.name, String::as_str)
     }

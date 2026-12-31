@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.10.1
+
+- Mixer now opens the speaker or microphone list directly below the two tiles. Click anywhere on a tile to pick a device, or click just its icon to mute. The same controls are in WinUtil → Mixer.
+- Open Swap from the new Steam icon on the bar. See locally cached avatars, search your accounts and sort them by recent use or name. Right-click a profile to mark it as a favorite. Use the arrows in WinUtil → Swap to set your own order.
+- Devices keeps all your battery rings side by side on the bar. Open WinUtil → Devices for a two-column view, give each device a name and click its ring for battery history. Alerts use your new names too.
+
 ## 0.10.0
 
 - In Settings → Islands, place WinUtil on the bar and pin Mixer, Devices or Swap. You can also pin a battery on its own.

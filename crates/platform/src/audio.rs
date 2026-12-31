@@ -38,6 +38,7 @@ pub struct Sound {
     pub devices: Vec<Device>,
     pub inputs: Vec<Device>,
     pub input: String,
+    pub input_volume: f32,
     pub sessions: Vec<Session>,
     /// The program that `SessionStep` was just for, and how loud it is now.
     pub stepped: Option<(String, f32)>,
@@ -65,6 +66,7 @@ pub enum Cmd {
     /// Mute every microphone, or let them hear again.
     MuteMicrophones(bool),
     ToggleMic,
+    InputVolume(f32),
 }
 
 #[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
@@ -450,7 +452,7 @@ pub fn start(post: Post<Sound>, player_level: Post<(String, String, f32)>) -> Se
                 Cmd::WatchMicrophones(w) => listen = *w,
                 _ => {}
             }
-            let listen_now = listen || matches!(next, Cmd::ToggleMic | Cmd::MuteMicrophones(_));
+            let listen_now = listen || matches!(next, Cmd::ToggleMic | Cmd::MuteMicrophones(_) | Cmd::InputVolume(_));
             let there = if listen_now { microphones(&e).unwrap_or_default() } else { vec![] };
             if !there.iter().map(|m| &m.0).eq(inputs.iter().map(|m| &m.0)) {
                 for (_, v) in inputs.drain(..) {
@@ -484,6 +486,12 @@ pub fn start(post: Post<Sound>, player_level: Post<(String, String, f32)>) -> Se
                 stepped,
                 ..Default::default()
             };
+            if let Some((_, mic)) = inputs.iter().find(|(id, _)| id == &now.input) {
+                if let Cmd::InputVolume(level) = &next {
+                    let _ = mic.SetMasterVolumeLevelScalar(level.clamp(0., 1.), std::ptr::null());
+                }
+                now.input_volume = mic.GetMasterVolumeLevelScalar().unwrap_or_default();
+            }
             if let Some((d, v, _)) = &open {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());

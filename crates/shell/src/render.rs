@@ -431,8 +431,22 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.net.vpns.clear();
             What::Quick(Quick::Vpn)
         }
-        "mix-popup" => What::Quick(Quick::Mix(0)),
-        "charge" | "charge-week" => {
+        "mix-open" | "settings-mix" => {
+            st.mix_open = Some(false);
+            st.sound.muted = true;
+            st.sound.quiet = Some(true);
+            st.sound.devices[0].name = "Headset (Wireless)".into();
+            st.sound.devices[1].name = "Speakers (Desk)".into();
+            st.sound.devices.push(os::audio::Device { id: "screen".into(), name: "Monitor (HDMI)".into(), headphones: false });
+            if name == "settings-mix" {
+                winutil::preview_page(13);
+                What::Settings(Page::WinUtil(13))
+            } else {
+                What::Quick(Quick::Mix)
+            }
+        }
+        "mix-popup" => What::Quick(Quick::Mix),
+        "charge" | "charge-week" | "charge-three" | "settings-rings" => {
             st.receivers = vec![
                 winutil::Battery { id: "demo1".into(), name: "Mouse".into(), icon: '\u{e962}', percent: Some(72), charging: false },
                 winutil::Battery { id: "demo2".into(), name: "Headset".into(), icon: '\u{e7f6}', percent: Some(15), charging: false },
@@ -440,16 +454,30 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             if name == "charge-week" {
                 st.charge_demo = true;
             }
-            What::Quick(Quick::Charge((name == "charge-week").then(|| device_key("demo1"))))
+            if matches!(name, "settings-rings" | "charge-three") {
+                st.receivers.push(winutil::Battery { id: "demo3".into(), name: "Keyboard".into(), icon: '\u{e765}', percent: Some(45), charging: false });
+            }
+            if name == "settings-rings" {
+                winutil::preview_page(1);
+                What::Settings(Page::WinUtil(1))
+            } else {
+                What::Quick(Quick::Charge((name == "charge-week").then(|| device_key("demo1"))))
+            }
         }
-        "swap" => {
+        "swap" | "settings-swap" => {
             st.steam.active = Some(1);
             st.steam.list = ["Northwind", "Orchid", "Meadow"]
                 .into_iter()
                 .enumerate()
                 .map(|(i, x)| os::swap::User { id: i as u64 + 1, persona: x.into(), login: x.to_lowercase(), remembered: true, ..Default::default() })
                 .collect();
-            What::Quick(Quick::Swap)
+            st.cfg.winutil.steam_stars = vec![2];
+            if name == "settings-swap" {
+                winutil::preview_page(16);
+                What::Settings(Page::WinUtil(16))
+            } else {
+                What::Quick(Quick::Swap)
+            }
         }
         "sound" => What::Quick(Quick::Sound),
         "player-lyrics" => {
@@ -1103,6 +1131,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
         input: "mic".into(),
+        input_volume: 0.68,
         inputs: vec![dev("mic", "Desk mic (USB)", false)],
         volume: 0.62,
         muted: false,

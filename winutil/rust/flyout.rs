@@ -346,10 +346,6 @@ impl Shell {
         }
     }
     unsafe fn navigate(&mut self, page: i32) {
-        if page == 16 {
-            app::send(Event::Popup(16));
-            return;
-        }
         self.leave();
 
         self.page = page;
@@ -362,9 +358,6 @@ impl Shell {
         self.hover = NIL;
         if page == DISPLAY {
             self.fetch()
-        }
-        if page == MIXER && self.modules.iter().any(|v| v.id == MIXER && v.mode != 0) {
-            wu_mix_open(self.h, self.ini.as_ptr(), true)
         }
         match page {
             VIDEO => video::open(self.h),
@@ -512,6 +505,19 @@ pub struct View {
     pub footer: Vec<i32>,
     pub back: bool,
     pub power: bool,
+}
+pub fn device_control(id: &str, action: i32) {
+    with(|s| unsafe {
+        if s.page != DEVICES || s.preview {
+            return;
+        }
+        s.device_menu = s.devices.iter().position(|d| d.id == id);
+        s.activate(action, 0, NIL);
+        s.device_menu = None;
+    });
+}
+pub fn battery_alerts() -> (bool, bool) {
+    with(|s| (s.prefs.notify_battery_low, s.prefs.notify_battery_full)).unwrap_or_default()
 }
 pub fn view() -> View {
     with(|s| View {
