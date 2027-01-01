@@ -3,13 +3,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
   workflow_dispatch:
+    inputs:
+      cold:
+        description: Ignore previously compiled Stash
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -17,26 +24,95 @@ env:
   RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
 
 jobs:
-  check:
+  stash:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustup update stable --no-self-update && rustup default stable && rustup component add rustfmt clippy
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - name: Find a matching Stash from trusted main CI
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_REUSE: ${{ !inputs.cold && github.event_name != 'pull_request' }}
+        run: python .github/artifacts.py stash
+      - uses: actions/cache@v4
+        if: steps.lookup.outputs.hit != 'true'
+        with:
+          path: ~/.cargo/registry/cache
+          key: crates-v1-windows-x64-${{ hashFiles('Cargo.lock', 'winutil/third_party/stash/Cargo.lock') }}-${{ github.job }}
+          restore-keys: |
+            crates-v1-windows-x64-
+      - name: Build on miss and always run session tests
+        id: vault
+        env:
+          STASH_HIT: ${{ steps.lookup.outputs.hit }}
+        run: ./.github/stash.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.lookup.outputs.name }}
+          path: verified/*.exe
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: embedded-stash
+          path: verified/stash.exe
+          if-no-files-found: error
+          overwrite: true
+    outputs:
+      digest: ${{ steps.vault.outputs.sha256 }}
+
+  lint:
+    needs: stash
+    env:
+      SMOOTH_CI_STASH_SHA256: ${{ needs.stash.outputs.digest }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: embedded-stash
+          path: verified
       - uses: actions/cache@v4
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: check-${{ hashFiles('Cargo.lock') }}
-      - name: Validate workspace lock and fixed Stash session limits
+          path: ~/.cargo/registry/cache
+          key: crates-v1-windows-x64-${{ hashFiles('Cargo.lock', 'winutil/third_party/stash/Cargo.lock') }}-${{ github.job }}
+          restore-keys: |
+            crates-v1-windows-x64-
+      - run: rustup component add rustfmt clippy
+      - name: Validate workspace lock
         shell: bash
         run: |
           cargo update --workspace
           git diff --exit-code -- Cargo.lock
-          cargo test --manifest-path winutil/third_party/stash/Cargo.toml --release --locked --target-dir target/stash-build --bin stash app::session::tests
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
+
+  check:
+    needs: stash
+    env:
+      SMOOTH_CI_STASH_SHA256: ${{ needs.stash.outputs.digest }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: embedded-stash
+          path: verified
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry/cache
+          key: crates-v1-windows-x64-${{ hashFiles('Cargo.lock', 'winutil/third_party/stash/Cargo.lock') }}-${{ github.job }}
+          restore-keys: |
+            crates-v1-windows-x64-
       - name: Prepare FFmpeg and ffprobe for Video Shrink fixtures
         shell: pwsh
         run: |
@@ -56,10 +132,25 @@ jobs:
       - run: cargo test --workspace --locked
 
   release:
+    needs: stash
+    env:
+      SMOOTH_CI_STASH_SHA256: ${{ needs.stash.outputs.digest }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: embedded-stash
+          path: verified
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry/cache
+          key: crates-v1-windows-x64-${{ hashFiles('Cargo.lock', 'winutil/third_party/stash/Cargo.lock') }}-${{ github.job }}
+          restore-keys: |
+            crates-v1-windows-x64-
       - run: cargo build --release --locked -p smooth-shell
       - run: target\release\smooth.exe --version
       - name: Check the release version
@@ -74,6 +165,8 @@ jobs:
         with:
           name: smooth-x64
           path: target/release/smooth.exe
+          if-no-files-found: error
+          overwrite: true
       - name: Check the shared settings sheet and module layouts
         shell: bash
         run: |
@@ -97,44 +190,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: settings-previews
+          overwrite: true
           path: |
             *.png
             ui-previews/
-
-  # One requested fork release, from the exact x64 binary tested above.
-  publish-0111:
-    if: github.event_name == 'push' && github.repository == 'speargg/smooth' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release Smooth 0.11.1 with Stash navigation and optional Drive sync'
-    needs: [check, release]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-      artifact-metadata: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: v0.11.1
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: smooth-x64
-          path: out
-      - name: Verify the version and prepare release assets
-        run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          grep -qx 'version = "0.11.1"' Cargo.toml
-          awk -v v="${TAG#v}" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
-          grep -q '[^[:space:]]' notes.md
-          cd out
-          sha256sum --binary smooth.exe > SHA256SUMS.txt
-          sha256sum --check --strict SHA256SUMS.txt
-      - uses: actions/attest@v4
-        with:
-          subject-path: out/smooth.exe
-      - name: Tag the tested commit and publish to the fork
-        run: |
-          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
-          gh release create "$TAG" out/smooth.exe out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Smooth ${TAG#v}" --notes-file notes.md

@@ -1,0 +1,19 @@
+$ErrorActionPreference = 'Stop'
+if ($env:STASH_HIT -ne 'true') {
+    $cargoArgs = @('--release','--locked','--manifest-path','winutil/third_party/stash/Cargo.toml','--target-dir','target/stash-build','--bin','stash')
+    cargo build @cargoArgs
+    if ($LASTEXITCODE) { throw 'Stash build failed' }
+    $messages = cargo test @cargoArgs --no-run --message-format=json
+    if ($LASTEXITCODE) { throw 'Session test build failed' }
+    $tests = @($messages | ConvertFrom-Json | Where-Object { $_.executable -and $_.target.name -eq 'stash' -and $_.profile.test })
+    if ($tests.Count -ne 1) { throw 'Expected one Stash test executable' }
+    New-Item -ItemType Directory verified | Out-Null
+    Copy-Item target/stash-build/release/stash.exe verified/
+    Copy-Item -LiteralPath $tests[0].executable -Destination verified/session-tests.exe
+}
+$results = & ./verified/session-tests.exe 'app::session::tests'
+$results
+if ($LASTEXITCODE -or !($results -match 'test result: ok\. ([5-9]|[1-9]\d+) passed; 0 failed')) {
+    throw 'Missing or failed Stash session tests'
+}
+"sha256=$((Get-FileHash verified/stash.exe).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
