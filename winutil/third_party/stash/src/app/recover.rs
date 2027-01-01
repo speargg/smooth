@@ -180,6 +180,7 @@ impl App {
         }
         // Counted on from what's here now, or a save from here on could pass for one from before: the clock may have been ahead.
         contents.saved = contents.saved.max(self.contents.saved);
+        self.session = None;
         self.unlocked(contents, Some(passwords), lock);
         (self.lost_group, self.unfinished, self.spares) = (None, None, false);
         self.back();

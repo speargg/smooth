@@ -2778,8 +2778,9 @@ impl App {
             self.close(true);
             let link = self.link.clone();
             let failed = tr("That did not work").to_owned();
+            let at = self.pointer();
             std::thread::spawn(move || {
-                if crate::vault::open().is_err() {
+                if crate::vault::open(at).is_err() {
                     link.send(Msg::WinUtil(winutil::Event::Notice("Stash".into(), failed)));
                 }
             });

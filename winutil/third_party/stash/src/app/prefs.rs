@@ -315,6 +315,23 @@ impl App {
 
     fn locking(&mut self, ui: &mut egui::Ui) {
         group(ui, "Locking", |ui| {
+            if let Some(session) = self.session.as_mut() {
+                if let Some(hours) = time(ui, Glyph::Clock, "Remember unlock", &[0, 4, 12, 24, 168], session.hours, |h| match h {
+                    0 => "Use idle timer".into(),
+                    168 => "7 days".into(),
+                    _ => format!("{h} hours"),
+                }) {
+                    session.hours = hours;
+                }
+                if session.hours != 0 {
+                    let end = local(session.end());
+                    quiet(ui, &format!("Until {} {:02}:{:02} local time. Anyone using this profile can read the vault.", vault::date(end), end / 3600 % 24, end / 60 % 60));
+                }
+                quiet(ui, "From password entry. Overrides idle and close timers. Ends on Windows lock or restart. Memory only.");
+                rule(ui);
+            } else {
+                quiet(ui, "Enter your master password to choose Remember unlock.");
+            }
             if let Some(to) = time(ui, Glyph::Timer, "If unused for", &[1, 2, 5, 10, 15, 20, 30, 45, 60], self.settings.lock_after.max(1), minutes) {
                 self.settings.lock_after = to;
                 self.save_settings();

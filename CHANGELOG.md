@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.11.1
+
+- Stash opens near the clicked icon and no longer adds a tray icon. Click the pin again to close it.
+- After entering your master password, choose Remember unlock in Security for 4, 12, 24 or 168 hours. This overrides idle and close timers. Locking Windows or restarting Stash ends the session.
+- An unlocked vault checks the linked exchange folder even with the popup hidden. Passwords and codes work offline. The existing QR and shared file are still required for sync.
+
 ## 0.11.0
 
 - Open Stash from WinUtil or pin its lock icon under Settings → Islands. Keep passwords and two-factor codes in a local vault. Keep your master password safe and make a backup before moving your logins.

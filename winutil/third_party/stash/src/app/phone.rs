@@ -305,7 +305,7 @@ impl App {
         }
         let visible = self.window.visible();
         let since = self.phone.looked.map(|when| when.elapsed());
-        if self.phone.work.is_none() && (self.phone.due || visible && since.is_none_or(|since| since >= BETWEEN)) {
+        if self.phone.work.is_none() && (self.phone.due || since.is_none_or(|since| since >= BETWEEN)) {
             let Some(folder) = self.settings.phone.clone() else { return };
             (self.phone.due, self.phone.looked) = (false, Some(Instant::now()));
             self.aside_for_phone(move || Done::Read(read_letters(&folder)));

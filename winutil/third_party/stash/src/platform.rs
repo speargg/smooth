@@ -899,6 +899,16 @@ mod windows {
     }
 
     /// The popup goes above the pointer, or below it for a bar along the top.
+    pub fn smooth_click() -> Option<(i32, i32)> {
+        let arg = std::env::args().nth(1)?;
+        let (x, y) = arg.strip_prefix("--smooth=")?.split_once(',')?;
+        Some((x.parse().ok()?, y.parse().ok()?))
+    }
+
+    pub fn smooth_anchor(x: i32, y: i32) {
+        set_anchor(Some(Screen::at(x, y, ROOM).icon_at(x, y)));
+    }
+
     fn beside_pointer() {
         unsafe {
             let mut at = POINT { x: 0, y: 0 };
@@ -978,7 +988,11 @@ mod windows {
                     let mut process = 0;
                     GetWindowThreadProcessId(other, &mut process);
                     AllowSetForegroundWindow(process);
-                    PostMessageW(other, OPEN, 0, 0);
+                    if let Some((x, y)) = smooth_click() {
+                        PostMessageW(other, OPEN, 1, (((x as u32 as u64) << 32) | y as u32 as u64) as isize);
+                    } else {
+                        PostMessageW(other, OPEN, 0, 0);
+                    }
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -1114,7 +1128,9 @@ mod windows {
             }
         };
         // A busy bar can say no and still add it. Then changing it works.
-        ask(&HAS_ICON, &|| tray_icon(hwnd, NIM_ADD) || tray_icon(hwnd, NIM_MODIFY));
+        if cfg!(test) {
+            ask(&HAS_ICON, &|| tray_icon(hwnd, NIM_ADD) || tray_icon(hwnd, NIM_MODIFY));
+        }
         ask(&HEARS_LOCK, &|| unsafe { WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) != 0 });
         ask(&HAS_SHORTCUT, &|| claim(hwnd, SHORTCUT_WANTED.load(Relaxed)));
     }
@@ -1417,6 +1433,18 @@ mod windows {
             ICON => {
                 if HAS_ICON.load(Relaxed) {
                     check(hwnd);
+                }
+            }
+            OPEN if w == 1 => {
+                let x = ((l as u64) >> 32) as i32;
+                let y = l as i32;
+                let recent = unsafe { GetTickCount64() }.saturating_sub(HIDDEN_AT.load(Relaxed)) < 300;
+                if !SPREAD.load(Relaxed) && (shell.window.visible() || recent) {
+                    shell.window.hide_itself();
+                    (shell.tell)(Event::Closed);
+                } else {
+                    smooth_anchor(x, y);
+                    open(shell, false, false);
                 }
             }
             OPEN => {

@@ -23,6 +23,7 @@ mod popup;
 mod prefs;
 mod preview;
 mod recover;
+mod session;
 mod settings;
 mod making;
 mod sheet;
@@ -501,6 +502,7 @@ pub struct App {
     pictures: HashMap<u16, egui::TextureHandle>,
 
     opened: Instant,
+    session: Option<session::Session>,
     last_touch: Instant,
     had_focus: bool,
     quitting: bool,
@@ -571,6 +573,10 @@ impl App {
         let (settings, damaged) = read.unwrap_or((Settings { unseen: true, ..Default::default() }, false));
         let settings = Settings { shortcut: settings.shortcut.spares_letters(), ..settings };
         platform::set_anchor(settings.anchor);
+        #[cfg(windows)]
+        if let Some((x, y)) = platform::smooth_click() {
+            platform::smooth_anchor(x, y);
+        }
         platform::set_shortcut(settings.shortcut);
         let (tell, events) = mpsc::channel();
         let waker = ctx.clone();
@@ -651,6 +657,7 @@ impl App {
             note: None,
             pictures: HashMap::new(),
             opened: now,
+            session: None,
             last_touch: now,
             had_focus: false,
             quitting: false,
@@ -802,6 +809,7 @@ impl App {
         };
         self.spares = false;
         self.unlocked(contents, Some(passwords), lock);
+        self.session = Some(session::Session::new(now().as_secs()));
         self.forget_typed();
         self.problem.clear();
         // The key for this PC only fits the file it was saved with, so a file from before is renewed first.
@@ -813,6 +821,7 @@ impl App {
     }
 
     fn forget_passwords(&mut self) {
+        self.session = None;
         self.phone.forget();
         (self.passwords, self.unfinished, self.lost_group, self.code_next) = (None, None, None, None);
         self.said.clear();
@@ -1085,7 +1094,7 @@ impl App {
         // Something from the phone may have waited for this.
         self.ctx.request_repaint();
         // The codes stay if they may on this PC, as they always do.
-        if self.settings.lock_closed && (self.passwords.is_some() || matches!(self.page, Page::Recover(_)) || (!self.remember && self.lock.is_some())) {
+        if !self.extended() && self.settings.lock_closed && (self.passwords.is_some() || matches!(self.page, Page::Recover(_)) || (!self.remember && self.lock.is_some())) {
             self.lock_and_say("Locked when it was closed.".into());
             // Whoever closed the settings from the taskbar needn't be told that they were.
             self.cut_short.take_if(|cut| *cut == CLOSED);
@@ -1432,6 +1441,7 @@ impl App {
     // ------------------------------------------------------------ what happens around the popup
 
     fn take_events(&mut self) {
+        self.check_session();
         self.copied_aside();
         self.tend_phone();
         self.hear_logos();
@@ -1515,6 +1525,10 @@ impl App {
                         self.quit();
                     }
                 }
+                Event::Locked if self.extended() => {
+                    self.lock_up(true);
+                    self.leave();
+                }
                 Event::Locked if self.settings.with_windows => {
                     self.lock_and_say("Locked when Windows was.".into());
                 }
@@ -1550,7 +1564,27 @@ impl App {
         self.ctx.request_repaint();
     }
 
+    fn extended(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| s.hours != 0)
+    }
+
+    fn check_session(&mut self) {
+        if let Some(session) = self.session.as_mut().filter(|s| s.hours != 0) {
+            let left = session.remaining(now().as_secs());
+            if left.is_zero() {
+                self.lock_up(true);
+                self.why_locked = "The remembered session ended.".into();
+            } else {
+                platform::rest(left.min(Duration::from_secs(60)));
+            }
+        }
+    }
+
     fn idle_check(&mut self) -> Instant {
+        self.check_session();
+        if self.extended() {
+            return Instant::now();
+        }
         if self.last_touch.elapsed() > Duration::from_secs(60 * self.settings.lock_after.max(1)) {
             self.last_touch = Instant::now();
             if self.passwords.is_some() || matches!(self.page, Page::Import(_) | Page::Recover(_)) || (!self.remember && self.lock.is_some()) {
@@ -1693,6 +1727,7 @@ impl eframe::App for App {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        self.check_session();
         self.draw(ui);
         // Ctrl+C in a box may well be a password, so it's kept out of the history and wiped like any other.
         let mut copied = None;
@@ -2209,6 +2244,8 @@ impl App {
             self.problem = why;
             return;
         }
+        let revoke = self.extended();
+        self.session = None;
         if std::mem::take(&mut self.settings.shared) {
             self.save_settings();
         }
@@ -2229,6 +2266,7 @@ impl App {
         if self.remember && let Err(why) = self.set_remembered(true) {
             self.complain(why);
         }
+        if revoke { self.lock_up(true); }
     }
 
     fn stay_unlocked(&mut self, ui: &mut egui::Ui) {
