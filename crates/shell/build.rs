@@ -3,6 +3,7 @@ fn main() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
     let stash = root.join("winutil/third_party/stash");
     println!("cargo:rerun-if-env-changed=SMOOTH_CI_STASH_SHA256");
+    println!("cargo:rerun-if-env-changed=GITHUB_ACTIONS");
     let image = if let Ok(expected) = std::env::var("SMOOTH_CI_STASH_SHA256") {
         use sha2::{Digest, Sha256};
         assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
@@ -13,7 +14,10 @@ fn main() {
         path
     } else {
         let out = root.join("target/stash-build");
-        println!("cargo:rerun-if-changed={}", stash.display());
+        // Watch the nested build inputs, excluding Android, documentation and target.
+        for input in ["Cargo.toml", "Cargo.lock", "build.rs", "src", "assets", "renew/Cargo.toml", "renew/src"] {
+            println!("cargo:rerun-if-changed={}", stash.join(input).display());
+        }
         // Separate locked workspace, executable and allocator.
         let status = std::process::Command::new(std::env::var_os("CARGO").unwrap())
             .current_dir(root)

@@ -17,3 +17,17 @@ Push the release commit to main, then push the matching numeric version tag. The
 Run **ci** manually on main to measure a warm build after a successful push. Choose **cold** to ignore previous Stash executables. The download cache for crate archives can still be warm. In **release**, a manual run performs a packaging rehearsal without publishing. Choose **rebuild** to exercise the full fallback. Compare job timestamps for the x64 upload, completion of all checks and packaging separately. A rehearsal excludes attestation and publication.
 
 Run `python -B .github/test_artifacts.py` for offline selection and integrity checks.
+
+
+## Local rebuilds
+
+The shell watches Stash manifests, lockfile, build script, assets and Rust sources including renew. Extend this list when adding build inputs outside these paths. Android files, documentation and nested target directories no longer invalidate the local shell build.
+
+To measure each release profile, use a separate empty target directory per trial. Run the following in PowerShell from the repository root:
+
+```powershell
+cargo build --release --locked --timings --manifest-path winutil/third_party/stash/Cargo.toml --target-dir target/stash-build --bin stash
+cargo build --release --locked --timings -p smooth-shell --target-dir target/shell-trial
+```
+
+The second command reuses the local Stash build. Compare the cargo-timings reports and executable sizes on the same toolchain with the same flags.
