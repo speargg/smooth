@@ -1,0 +1,136 @@
+name: Publish tested Smooth 0.11.3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-stash-0113.yml']
+permissions: {}
+jobs:
+  select:
+    if: github.repository == 'speargg/smooth' && github.event.before == 'ac4cdf464fbd0473f754138f2093be66d6d86ba6' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      digest: ${{ steps.verified.outputs.digest }}
+      tag: v0.11.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ac4cdf464fbd0473f754138f2093be66d6d86ba6
+          persist-credentials: false
+      - run: python3 -B .github/test_artifacts.py
+      - name: Verify the exact successful main artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_REUSE: 'true'
+        run: |
+          test "$(git rev-parse HEAD)" = "ac4cdf464fbd0473f754138f2093be66d6d86ba6"
+          grep -qx '## 0.11.3' CHANGELOG.md
+          GITHUB_SHA=ac4cdf464fbd0473f754138f2093be66d6d86ba6 python3 .github/artifacts.py smooth
+          test -s verified/smooth.exe
+      - id: verified
+        run: echo "digest=$(sha256sum verified/smooth.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smooth-x64
+          path: verified/smooth.exe
+          if-no-files-found: error
+  build:
+    needs: select
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.select.outputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ac4cdf464fbd0473f754138f2093be66d6d86ba6
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: smooth-x64
+          path: target/release
+      - name: Require the verified executable before running it
+        env:
+          EXPECTED: ${{ needs.select.outputs.digest }}
+        run: echo "$EXPECTED *target/release/smooth.exe" | sha256sum --check --strict
+      - name: Extract release notes
+        run: |
+          awk -v v="${TAG#v}" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+      - name: It says what it should
+        run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
+      - name: It starts on a fresh Windows, without the Visual C++ runtime
+        run: "! grep -aqi vcruntime140 target/release/smooth.exe"
+      - id: package
+        run: |
+          mkdir out
+          cp target/release/smooth.exe notes.md out/
+          cd out
+          sha256sum --binary smooth.exe > SHA256SUMS.txt
+          echo "sha256=$(cut -d' ' -f1 SHA256SUMS.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-x64
+          overwrite: true
+          path: out
+          if-no-files-found: error
+
+  # Only this may write, and it runs nothing but the steps below.
+  publish:
+    needs: [select, build]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == 'ac4cdf464fbd0473f754138f2093be66d6d86ba6' &&
+      needs.select.result == 'success' && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ac4cdf464fbd0473f754138f2093be66d6d86ba6
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-x64
+          path: out
+      - run: |
+          sha256sum --check --strict SHA256SUMS.txt
+          echo "$EXPECTED *smooth.exe" | sha256sum --check --strict
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+        working-directory: out
+      - name: Tag only the tested release commit
+        run: |
+          test "$(git rev-parse HEAD)" = "ac4cdf464fbd0473f754138f2093be66d6d86ba6"
+          gh api --method POST repos/speargg/smooth/git/refs -f ref=refs/tags/v0.11.3 -f sha=ac4cdf464fbd0473f754138f2093be66d6d86ba6
+          test "$(gh api repos/speargg/smooth/git/ref/tags/v0.11.3 --jq .object.sha)" = "ac4cdf464fbd0473f754138f2093be66d6d86ba6"
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: out/smooth.exe
+      - env:
+          TAG: ${{ needs.select.outputs.tag }}
+        run: gh release create "$TAG" out/smooth.exe out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Smooth ${TAG#v}" --notes-file out/notes.md
+      - name: Verify published release and downloaded checksums
+        shell: bash
+        run: |
+          test "$(gh api repos/speargg/smooth/releases/latest --jq .tag_name)" = v0.11.3
+          gh release download v0.11.3 --repo speargg/smooth --dir published --pattern 'smooth.exe' --pattern 'SHA256SUMS.txt'
+          cmp out/smooth.exe published/smooth.exe
+          cmp out/SHA256SUMS.txt published/SHA256SUMS.txt
+          cd published
+          sha256sum --check --strict SHA256SUMS.txt
+          sha256sum smooth.exe
