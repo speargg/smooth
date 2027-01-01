@@ -651,18 +651,33 @@ pub fn reset(p: Page) -> (&'static str, Vec<&'static str>) {
 /// Only navigation and local preferences live in the shell. Passwords and
 /// generated codes stay in the protected renderer, including on this page.
 fn vault_page(l: &mut List) {
-    let sections = [
-        (5, g::REFRESH, "Google Drive", "Sign in and sync"),
-        (1, g::KEY, "Passwords", "Logins and generator"),
-        (2, g::CLOCK, "2FA", "Codes and accounts"),
-        (4, g::SHIELD, "Security", "Unlock session and clipboard"),
-        (3, g::FOLDER, "Groups", "Organize entries"),
-        (6, g::DOWNLOAD, "Backups", "Encrypted copies and recovery"),
-        (7, g::KEYBOARD, "General", "Shortcuts and autofill"),
-        (8, g::WINDOW, "Popup", "Appearance and copy behavior"),
-        (9, g::INFO, "Overview", "Vault counts and version"),
-        (0, g::LOCK, "Quick panel", "Search, copy or lock"),
-    ];
+    let sections = if smooth_core::i18n::language_code() == "pl" {
+        [
+            (5, g::REFRESH, "Dysk Google", "Zaloguj się i synchronizuj"),
+            (1, g::KEY, "Hasła", "Loginy i generator haseł"),
+            (2, g::CLOCK, "2FA", "Kody i konta"),
+            (4, g::SHIELD, "Bezpieczeństwo", "Odblokowanie i schowek"),
+            (3, g::FOLDER, "Grupy", "Porządkowanie wpisów"),
+            (6, g::DOWNLOAD, "Kopie zapasowe", "Szyfrowanie i odzyskiwanie"),
+            (7, g::KEYBOARD, "Ogólne", "Skróty i autouzupełnianie"),
+            (8, g::WINDOW, "Okno podręczne", "Wygląd i kopiowanie"),
+            (9, g::INFO, "Podsumowanie", "Statystyki sejfu i wersja"),
+            (0, g::LOCK, "Szybki panel", "Szukaj, kopiuj lub zablokuj"),
+        ]
+    } else {
+        [
+            (5, g::REFRESH, "Google Drive", "Sign in and sync"),
+            (1, g::KEY, "Passwords", "Logins and generator"),
+            (2, g::CLOCK, "2FA", "Codes and accounts"),
+            (4, g::SHIELD, "Security", "Unlock session and clipboard"),
+            (3, g::FOLDER, "Groups", "Organize entries"),
+            (6, g::DOWNLOAD, "Backups", "Encrypted copies and recovery"),
+            (7, g::KEYBOARD, "General", "Shortcuts and autofill"),
+            (8, g::WINDOW, "Popup", "Appearance and copy behavior"),
+            (9, g::INFO, "Overview", "Vault counts and version"),
+            (0, g::LOCK, "Quick panel", "Search, copy or lock"),
+        ]
+    };
     for (index, row) in sections.chunks(2).enumerate() {
         let primary = index == 0;
         let area = l.a.cut_top(if primary { 98. } else { 78. });
@@ -691,7 +706,7 @@ fn vault_page(l: &mut List) {
     l.a.cut_top(6.);
     l.switch(
         tr("Pin to the bar"),
-        "Stash",
+        tr("Stash"),
         l.ui.st.cfg.winutil.modules.contains(&19),
         Act::Set(Rc::new(|c| {
             if !c.winutil.modules.contains(&19) && c.bar.zone(Island::WinUtil).is_none() {
