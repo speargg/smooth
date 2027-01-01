@@ -5,9 +5,11 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.11.1
 
+- Open WinUtil → Stash for shortcuts to vault sections. Details still use the Stash window.
+- New optional Google Drive sync requires a dedicated Google project and Desktop OAuth configuration. Read docs/STASH.md and test with disposable entries before using it. Live Drive access has not been verified.
 - Stash opens near the clicked icon and no longer adds a tray icon. Click the pin again to close it.
 - After entering your master password, choose Remember unlock in Security for 4, 12, 24 or 168 hours. This overrides idle and close timers. Locking Windows or restarting Stash ends the session.
-- An unlocked vault checks the linked exchange folder even with the popup hidden. Passwords and codes work offline. The existing QR and shared file are still required for sync.
+- An unlocked vault checks the linked exchange folder even with the popup hidden. Passwords and codes work offline. Existing pairs can keep their shared file.
 
 ## 0.11.0
 

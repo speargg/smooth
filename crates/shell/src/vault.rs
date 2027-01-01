@@ -5,7 +5,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::process::Command;
 
 static PROGRAM: &[u8] = include_bytes!(env!("SMOOTH_STASH_EXE"));
-pub fn open((x, y): (i32, i32)) -> io::Result<()> {
+pub fn open((x, y): (i32, i32), section: u8) -> io::Result<()> {
     let dir = smooth_platform::util::data_dir().join("Tools").join("Stash").join(smooth_platform::util::sha256(PROGRAM));
     fs::create_dir_all(&dir)?;
     let path = dir.join("Stash.exe");
@@ -24,7 +24,7 @@ pub fn open((x, y): (i32, i32)) -> io::Result<()> {
             return Err(io::ErrorKind::InvalidData.into());
         }
     }
-    Command::new(&path).arg(format!("--smooth={x},{y}")).current_dir(&dir).env_remove("STORE_DIR").spawn()?;
+    Command::new(&path).arg(format!("--smooth={x},{y}")).arg(section.to_string()).current_dir(&dir).env_remove("STORE_DIR").spawn()?;
     Ok(())
 }
 #[test]

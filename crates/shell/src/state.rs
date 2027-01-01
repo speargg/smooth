@@ -268,6 +268,7 @@ impl Act {
 pub enum Act {
     ToolChoice(i32, i32, usize, String),
     SettingsMenu,
+    Vault(u8),
     WinUtil(i32),
     None,
     Open(What),

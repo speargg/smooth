@@ -134,7 +134,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
         let title = if winutil::modules().iter().any(|m| m.name == t.title) || t.title == "Home" { name } else { &t.title };
         ui.text(title, head, 20., 600, c.text);
         a.cut_top(8.);
-        if matches!(t.current, 1 | 13 | 16) {
+        if matches!(t.current, 1 | 13 | 16 | 19) {
             let h = 1e5 - fill(ui, rect(0., 0., a.w, 1e5), true, Page::WinUtil(t.current));
             ui.out.body = Some((a, h + 12.));
             return;
@@ -156,7 +156,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
 pub fn body(ui: &mut Ui, p: Page) {
     if matches!(p, Page::WinUtil(_)) && !finding(ui.st) {
         let id = winutil::view().current;
-        if matches!(id, 1 | 13 | 16) {
+        if matches!(id, 1 | 13 | 16 | 19) {
             fill(ui, ui.p.area(), false, Page::WinUtil(id));
         } else {
             super::tools::draw(ui);
@@ -652,6 +652,23 @@ fn rows(l: &mut List, p: Page) {
     if let Page::WinUtil(id) = p {
         match id {
             1 => devices(l),
+            19 => {
+                l.section("Stash");
+                l.button("Quick panel", "Search, copy or lock the vault", tr("Open"), Act::Vault(0));
+                for (id, name, sub) in [
+                    (1, "Passwords", "Logins, history and generator"),
+                    (2, "2FA", "Codes and accounts"),
+                    (3, "Groups", "Organize entries"),
+                    (4, "Security", "Master password, session and clipboard"),
+                    (5, "Synchronization", "Google Drive and legacy pairing"),
+                    (6, "Backups", "Encrypted copies and recovery"),
+                    (7, "General", "Shortcuts and autofill"),
+                    (8, "Popup", "Appearance and copy behavior"),
+                    (9, "Overview", "Vault counts and version"),
+                ] {
+                    l.button(name, sub, tr("Open"), Act::Vault(id));
+                }
+            }
             13 => {
                 let r = l.a.cut_top(super::quick::mix_height(l.ui.st));
                 if !l.dry {

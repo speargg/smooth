@@ -48,7 +48,7 @@ enum Done {
 #[derive(Default)]
 pub struct Phone {
     /// Only while the passwords are open.
-    book: Option<Notebook>,
+    pub(super) book: Option<Notebook>,
     /// There's a notebook, but it's from before another master password, so the phone has to be linked again.
     shut: bool,
     /// Just linked, so whatever file is there is from before that.
@@ -243,6 +243,8 @@ impl App {
 
     /// Something was saved. Whether it's anything for the phone turns out later.
     pub fn tell_phone(&mut self) {
+        #[cfg(windows)]
+        { self.cloud.due = true; }
         if let (Some(book), Some(open)) = (&mut self.phone.book, &self.passwords) {
             // Written down right away: by the next look something may have been removed and thrown out too, and nobody could tell
             // that from something that got lost.
@@ -261,7 +263,7 @@ impl App {
     }
 
     /// Whether everything may change places now: not while something's typed, open or being undone that goes by where things are.
-    fn calm(&self) -> bool {
+    pub(super) fn calm(&self) -> bool {
         let typed = [&self.first, &self.second, &self.third].iter().any(|typed| !typed.is_empty()) || !self.query.is_empty();
         let kept = self.unfinished.is_some() || self.waiting_import.is_some() || self.note.as_ref().is_some_and(|note| note.undo.is_some());
         let busy = self.lent || self.asking.is_some() || self.scan.is_some() || self.picker.is_some() || self.coming.is_some() || self.listening || self.copied.is_some() || self.sheet.is_some();
@@ -541,6 +543,11 @@ impl App {
         self.scrolling(ui, "Phone", |app, ui| {
             // While they're locked it can't be told whether that phone is still in step, but there is one.
             let linked = app.phone.book.is_some() || app.passwords.is_none() && app.settings.phone.is_some() && app.phone.there(&app.folder.join(BOOK));
+            #[cfg(windows)]
+            if !linked && !app.phone.shut && !cfg!(test) {
+                app.cloud_section(ui);
+                return;
+            }
             if linked { app.linked(ui) } else { app.unlinked(ui) }
         });
     }
@@ -686,7 +693,7 @@ impl App {
 }
 
 /// Which computer this is, so that a copy of this folder on another one knows that it's not the same any more.
-fn settle(book: &mut Notebook, folder: &Path) -> Result<(), String> {
+pub(super) fn settle(book: &mut Notebook, folder: &Path) -> Result<(), String> {
     let (id, name) = platform::this_pc();
     let sum = Sha256::digest(format!("{id}\n{}", folder.display()));
     let home: String = sum[..16].iter().map(|byte| format!("{byte:02x}")).collect();

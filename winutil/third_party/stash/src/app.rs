@@ -3,6 +3,8 @@
 mod adding;
 mod asking;
 mod checkup;
+#[cfg(windows)]
+mod cloud;
 mod door;
 mod browse;
 mod entry;
@@ -475,6 +477,8 @@ pub struct App {
     /// A copy that's being written to the folder picked for them, and whether the last one failed.
     aside: Option<mpsc::Receiver<Result<(), String>>>,
     second_problem: bool,
+    #[cfg(windows)]
+    cloud: cloud::Cloud,
     phone: phone::Phone,
     /// Something in front wants to be filled in.
     sheet: Option<sheet::Sheet>,
@@ -502,6 +506,7 @@ pub struct App {
     pictures: HashMap<u16, egui::TextureHandle>,
 
     opened: Instant,
+    destination: Option<Section>,
     session: Option<session::Session>,
     last_touch: Instant,
     had_focus: bool,
@@ -638,6 +643,8 @@ impl App {
             coming: None,
             aside: None,
             second_problem: false,
+            #[cfg(windows)]
+            cloud: Default::default(),
             phone: Default::default(),
             sheet: None,
             said: Said::new(),
@@ -657,6 +664,7 @@ impl App {
             note: None,
             pictures: HashMap::new(),
             opened: now,
+            destination: None,
             session: None,
             last_touch: now,
             had_focus: false,
@@ -695,6 +703,10 @@ impl App {
         } else if app.spares || !app.problem.is_empty() {
             // Someone's passwords aren't where they were. That can't wait until the icon is pressed.
             return app;
+        }
+        #[cfg(windows)]
+        if !quietly && platform::smooth_click().is_some() {
+            app.route_stash(platform::smooth_section());
         }
         if quietly {
             app.waiting = true;
@@ -772,6 +784,8 @@ impl App {
         self.why_locked.clear();
         self.logos_from_folder();
         self.open_book();
+        #[cfg(windows)]
+        self.load_cloud();
         self.read_said();
         if self.lock.as_ref().is_some_and(|lock| vault::is_behind(&self.folder, &self.contents, lock)) {
             let renewed = self.renew_from_book();
@@ -822,6 +836,8 @@ impl App {
 
     fn forget_passwords(&mut self) {
         self.session = None;
+        #[cfg(windows)]
+        { self.cloud = Default::default(); }
         self.phone.forget();
         (self.passwords, self.unfinished, self.lost_group, self.code_next) = (None, None, None, None);
         self.said.clear();
@@ -1070,6 +1086,7 @@ impl App {
     }
 
     fn leave(&mut self) {
+        self.destination = None;
         self.stop_asking();
         self.forget_typed();
         // What was typed is gone, so nobody needs to hear about it next time.
@@ -1440,10 +1457,30 @@ impl App {
 
     // ------------------------------------------------------------ what happens around the popup
 
+    #[cfg(windows)]
+    fn route_stash(&mut self, id: u8) {
+        let section = match id {
+            1 => Section::Passwords,
+            2 => Section::Codes,
+            3 => Section::Groups,
+            4 => Section::Security,
+            5 => Section::Phone,
+            6 => Section::Import,
+            7 => Section::General,
+            8 => Section::Popup,
+            9 => Section::About,
+            _ => return,
+        };
+        if self.lock.is_some() { self.open_settings(section); }
+        else { self.destination = Some(section); }
+    }
+
     fn take_events(&mut self) {
         self.check_session();
         self.copied_aside();
         self.tend_phone();
+        #[cfg(windows)]
+        self.tend_cloud();
         self.hear_logos();
         while let Ok(event) = self.events.try_recv() {
             match event {
@@ -1501,6 +1538,8 @@ impl App {
                         self.tell(cut.into(), false, None, Duration::from_secs(12));
                     }
                 }
+                #[cfg(windows)]
+                Event::Section(id) => self.route_stash(id),
                 Event::Settings => {
                     // Only what's open has any to show. Otherwise the popup asks for the password first.
                     if self.lock.is_some() && !self.in_settings {
@@ -2146,6 +2185,7 @@ impl App {
         }
         if self.unlock_box(ui) {
             self.go(Page::List);
+            if let Some(section) = self.destination.take() { self.open_settings(section); }
         } else if !self.moved {
             self.stay_unlocked(ui);
         }
@@ -2244,7 +2284,7 @@ impl App {
             self.problem = why;
             return;
         }
-        let revoke = self.extended();
+        let revoke = self.extended() || self.folder.join("google-drive.dat").exists();
         self.session = None;
         if std::mem::take(&mut self.settings.shared) {
             self.save_settings();

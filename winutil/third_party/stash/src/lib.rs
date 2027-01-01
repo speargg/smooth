@@ -17,6 +17,7 @@ pub mod signs;
 pub mod site;
 pub mod sounds;
 pub mod step;
+pub mod drive;
 #[cfg(windows)]
 pub mod store;
 pub mod strength;

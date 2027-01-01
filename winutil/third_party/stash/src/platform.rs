@@ -210,6 +210,7 @@ mod windows {
         Opened,
         /// The same, but with the other button, which shows what else there is to do.
         Menu,
+        Section(u8),
         /// Right after that, if it's the settings that are wanted.
         Settings,
         /// The popup was put away with the icon or the shortcut.
@@ -899,6 +900,10 @@ mod windows {
     }
 
     /// The popup goes above the pointer, or below it for a bar along the top.
+    pub fn smooth_section() -> u8 {
+        std::env::args().nth(2).and_then(|v| v.parse().ok()).filter(|v| (1..=9).contains(v)).unwrap_or(0)
+    }
+
     pub fn smooth_click() -> Option<(i32, i32)> {
         let arg = std::env::args().nth(1)?;
         let (x, y) = arg.strip_prefix("--smooth=")?.split_once(',')?;
@@ -989,7 +994,7 @@ mod windows {
                     GetWindowThreadProcessId(other, &mut process);
                     AllowSetForegroundWindow(process);
                     if let Some((x, y)) = smooth_click() {
-                        PostMessageW(other, OPEN, 1, (((x as u32 as u64) << 32) | y as u32 as u64) as isize);
+                        PostMessageW(other, OPEN, 1 + usize::from(smooth_section()), (((x as u32 as u64) << 32) | y as u32 as u64) as isize);
                     } else {
                         PostMessageW(other, OPEN, 0, 0);
                     }
@@ -1434,6 +1439,10 @@ mod windows {
                 if HAS_ICON.load(Relaxed) {
                     check(hwnd);
                 }
+            }
+            OPEN if (2..=10).contains(&w) => {
+                open(shell, false, false);
+                (shell.tell)(Event::Section((w - 1) as u8));
             }
             OPEN if w == 1 => {
                 let x = ((l as u64) >> 32) as i32;

@@ -654,6 +654,11 @@ fn utilities(f: &mut Flow, st: &State) {
         f.add(32., |ui, r| {
             if m.id == 16 {
                 steam_mark(ui, r.center(19., 19.))
+            } else if m.id == 19 {
+                let ink = Color::WHITE;
+                ui.p.stroke(r.center(16., 16.), 3., 1.2, ink);
+                ui.p.arc(r.cx(), r.cy(), 3.4, 1.2, 0., 1., ink);
+                ui.p.circle(r.cx(), r.cy(), 1., ink);
             } else {
                 ui.p.icon(m.glyph, r, 17., c.text);
             }
@@ -662,6 +667,7 @@ fn utilities(f: &mut Flow, st: &State) {
                 1 => Act::Toggle(What::Quick(Quick::Charge(None))),
                 13 => Act::Toggle(What::Quick(Quick::Mix)),
                 16 => Act::Toggle(What::Quick(Quick::Swap)),
+                19 => Act::Vault(0),
                 _ => Act::WinUtil(m.id),
             };
             let spot = ui.spot(r, name, 12., act);
