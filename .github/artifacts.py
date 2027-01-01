@@ -4,8 +4,10 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
+import time
 import zipfile
 
 REPO = os.environ["GITHUB_REPOSITORY"]
@@ -46,6 +48,48 @@ def trusted(run, commit):
             and run["status"] == "completed")
 
 
+def extract(item, files):
+    data = api(f"actions/artifacts/{item['id']}/zip", binary=True)
+    if item.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
+        raise ValueError("Artifact SHA-256 mismatch")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        if sorted(archive.namelist()) != sorted(files):
+            raise ValueError("Unexpected artifact contents")
+        dest = Path("verified")
+        dest.mkdir()
+        for filename in files:
+            (dest / filename).write_bytes(archive.read(filename))
+
+
+def current_stash():
+    # The run-scoped endpoint also works for PR merge commits and tag fallback CI.
+    run_id = int(os.environ["GITHUB_RUN_ID"])
+    deadline = time.monotonic() + 1200
+    next_check = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        items = api(f"actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
+        matches = [item for item in items if re.fullmatch(r"stash-[0-9a-f]{64}", item["name"])
+                   and not item["expired"]]
+        if matches:
+            item, = matches
+            if item["workflow_run"]["id"] != run_id:
+                raise ValueError("Unexpected Stash run")
+            extract(item, ["stash.exe"])
+            digest = hashlib.sha256(Path("verified/stash.exe").read_bytes()).hexdigest()
+            print(f"Verified {item['name']} from this run: {digest}")
+            with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as file:
+                print(f"SMOOTH_CI_STASH_SHA256={digest}", file=file)
+            return
+        if time.monotonic() >= next_check:
+            jobs = api(f"actions/runs/{run_id}/jobs?filter=latest")["jobs"]
+            for job in jobs:
+                if job["name"].split(" / ")[-1] == "stash" and job["conclusion"] in ("failure", "cancelled", "timed_out"):
+                    raise RuntimeError("Stash producer failed")
+            next_check = time.monotonic() + 30
+        time.sleep(8)
+    raise TimeoutError("Stash was not uploaded within 20 minutes")
+
+
 def restore(name, files, exact):
     items = api(f"actions/artifacts?name={name}&per_page=30")["artifacts"]
     for item in items:
@@ -57,16 +101,7 @@ def restore(name, files, exact):
         run = api(f"actions/runs/{source['id']}")
         if not trusted(run, SHA if exact else source["head_sha"]):
             continue
-        data = api(f"actions/artifacts/{item['id']}/zip", binary=True)
-        if item.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
-            raise ValueError("Artifact SHA-256 mismatch")
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            if sorted(archive.namelist()) != sorted(files):
-                raise ValueError("Unexpected artifact contents")
-            dest = Path("verified")
-            dest.mkdir()
-            for filename in files:
-                (dest / filename).write_bytes(archive.read(filename))
+        extract(item, files)
         print(f"Verified {name} from {run['html_url']} at {run['head_sha']}")
         return True
     return False
@@ -74,6 +109,9 @@ def restore(name, files, exact):
 
 if __name__ == "__main__":
     kind = sys.argv[1]
+    if kind == "current":
+        current_stash()
+        sys.exit(0)
     filename = {"smooth": "smooth.exe", "stash": "stash.exe", "sessions": "session-tests.exe"}[kind]
     name = "smooth-x64" if kind == "smooth" else stash_name()
     if kind == "sessions":

@@ -48,6 +48,34 @@ class ArtifactTests(unittest.TestCase):
     def promote(self):
         return ci.restore("smooth-x64", ["smooth.exe"], True)
 
+    @patch.dict(os.environ, GITHUB_RUN_ID="22", GITHUB_ENV="env")
+    @patch("artifacts.time.sleep")
+    def test_current_stash_waits_for_producer(self, sleep):
+        self.archive("stash.exe")
+        self.item["name"] = "stash-" + "c"*64
+        responses = [{"artifacts": [dict(self.item, name="sessions-" + self.item["name"])]},
+                     {"artifacts": [self.item]}, self.data]
+        with patch.object(ci, "api", side_effect=responses) as api:
+            ci.current_stash()
+            api.assert_any_call("actions/runs/22/artifacts?per_page=100")
+        sleep.assert_called_once()
+        expected = hashlib.sha256(b"fixture").hexdigest()
+        self.assertEqual(Path("env").read_text(), f"SMOOTH_CI_STASH_SHA256={expected}\n")
+        self.assertEqual(Path("verified/stash.exe").read_bytes(), b"fixture")
+
+    @patch.dict(os.environ, GITHUB_RUN_ID="23", GITHUB_ENV="env")
+    def test_current_stash_rejects_wrong_run_and_corruption(self):
+        self.archive("stash.exe")
+        self.item["name"] = "stash-" + "d"*64
+        with patch.object(ci, "api", return_value={"artifacts": [self.item]}):
+            with self.assertRaisesRegex(ValueError, "Unexpected Stash run"):
+                ci.current_stash()
+        self.item["workflow_run"]["id"] = 23
+        with patch.object(ci, "api", side_effect=[{"artifacts": [self.item]}, b"bad"]):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                ci.current_stash()
+        self.assertFalse(Path("env").exists())
+
     def test_exact_commit(self):
         self.assertTrue(self.promote())
         self.assertEqual(Path("verified/smooth.exe").read_bytes(), b"fixture")

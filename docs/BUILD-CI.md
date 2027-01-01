@@ -1,6 +1,8 @@
 # Windows CI and tag releases
 
-A push to main starts two parallel jobs for the locked Stash release binary and its session test harness. Each compiles only when no trusted match exists. Every run executes the session tests. As soon as the production binary is ready, three native Windows x64 jobs run in parallel for lint, workspace tests, and the optimized build with UI smoke checks. Local Cargo builds still compile the separate locked Stash workspace.
+Five native Windows x64 jobs start together. Stash and its session test harness compile only on a trusted miss. Session tests always run. The lint, workspace test and release jobs first build everything except smooth-shell. Only the shell embeds Stash. Each consumer waits for the production artifact in this workflow run, verifies the archive digest and file list, and passes the executable's SHA-256 to the shell build script. The polling timeout is 20 minutes. Local Cargo builds still compile the separate locked Stash workspace.
+
+The test job covers the workspace in two disjoint commands, `cargo test --workspace --exclude smooth-shell --locked` and `cargo test -p smooth-shell --locked`. CI omits test debug symbols while retaining debug assertions. Lint still finishes with a full workspace pass. The final release command still targets smooth-shell. For per-crate MSVC timing reports, download the timings-check, timings-release and (on a miss) timings-stash artifacts.
 
 ## Reuse rules
 

@@ -81,37 +81,30 @@ jobs:
       - name: Build production Stash on miss
         if: steps.lookup.outputs.hit != 'true'
         run: |
-          cargo build --release --locked --manifest-path winutil/third_party/stash/Cargo.toml --target-dir target/stash-build --bin stash
+          cargo build --release --locked --timings --manifest-path winutil/third_party/stash/Cargo.toml --target-dir target/stash-build --bin stash
           if ($LASTEXITCODE) { throw 'Stash build failed' }
           New-Item -ItemType Directory verified | Out-Null
           Copy-Item target/stash-build/release/stash.exe verified/
-      - id: vault
-        run: |
-          "sha256=$((Get-FileHash verified/stash.exe).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.lookup.outputs.name }}
           path: verified/stash.exe
           if-no-files-found: error
           overwrite: true
-    outputs:
-      digest: ${{ steps.vault.outputs.sha256 }}
-      artifact: ${{ steps.lookup.outputs.name }}
+      - uses: actions/upload-artifact@v4
+        if: steps.lookup.outputs.hit != 'true'
+        with:
+          name: timings-${{ github.job }}
+          path: target/stash-build/cargo-timings/cargo-timing-*.html
+          overwrite: true
 
   lint:
-    needs: stash
-    env:
-      SMOOTH_CI_STASH_SHA256: ${{ needs.stash.outputs.digest }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.stash.outputs.artifact }}
-          path: verified
       - uses: actions/cache@v4
         with:
           path: ~/.cargo/registry/cache
@@ -119,28 +112,31 @@ jobs:
           restore-keys: |
             crates-v1-windows-x64-
       - run: rustup component add rustfmt clippy
+      - run: python -B .github/test_artifacts.py
       - name: Validate workspace lock
         shell: bash
         run: |
           cargo update --workspace
           git diff --exit-code -- Cargo.lock
       - run: cargo fmt --all --check
+      - name: Compile independent workspace targets while Stash builds
+        run: cargo clippy --workspace --exclude smooth-shell --all-targets --locked --keep-going
+      - name: Verify Stash from this run before compiling the shell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/artifacts.py current
       - run: cargo clippy --workspace --all-targets --locked --keep-going
 
   check:
-    needs: stash
     env:
-      SMOOTH_CI_STASH_SHA256: ${{ needs.stash.outputs.digest }}
+      # Preserve assertions and overflow checks without generating Windows PDBs.
+      CARGO_PROFILE_TEST_DEBUG: "0"
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.stash.outputs.artifact }}
-          path: verified
       - uses: actions/cache@v4
         with:
           path: ~/.cargo/registry/cache
@@ -163,31 +159,41 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "$program failed" }
           }
           $tools >> $env:GITHUB_PATH
-      - run: cargo test --workspace --locked
+      - name: Run all non-shell workspace tests while Stash builds
+        run: cargo test --workspace --exclude smooth-shell --locked --timings
+      - name: Verify Stash from this run before compiling the shell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/artifacts.py current
+      - run: cargo test -p smooth-shell --locked --timings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timings-${{ github.job }}
+          path: target/cargo-timings/cargo-timing-*.html
+          overwrite: true
 
   release:
     outputs:
       digest: ${{ steps.binary.outputs.digest }}
-    needs: stash
-    env:
-      SMOOTH_CI_STASH_SHA256: ${{ needs.stash.outputs.digest }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: rustup update stable --no-self-update && rustup default stable
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.stash.outputs.artifact }}
-          path: verified
       - uses: actions/cache@v4
         with:
           path: ~/.cargo/registry/cache
           key: crates-v1-windows-x64-${{ hashFiles('Cargo.lock', 'winutil/third_party/stash/Cargo.lock') }}-${{ github.job }}
           restore-keys: |
             crates-v1-windows-x64-
-      - run: cargo build --release --locked -p smooth-shell
+      - name: Compile independent workspace targets while Stash builds
+        run: cargo build --release --workspace --exclude smooth-shell --locked --timings
+      - name: Verify Stash from this run before compiling the shell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/artifacts.py current
+      - run: cargo build --release --locked -p smooth-shell --timings
       - id: binary
         run: |
           "digest=$((Get-FileHash target/release/smooth.exe).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
@@ -233,3 +239,8 @@ jobs:
           path: |
             *.png
             ui-previews/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timings-${{ github.job }}
+          path: target/cargo-timings/cargo-timing-*.html
+          overwrite: true
