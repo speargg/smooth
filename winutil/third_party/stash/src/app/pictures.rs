@@ -358,7 +358,7 @@ fn stash_gallery() {
     blank.wait(4);
     save("empty", &blank);
     list.settings(Section::Passwords);
-    list.app.new_entry_for("Example");
+    list.app.new_entry_for("Example".to_string());
     list.wait(4);
     save("edit", &list);
     let mut sync = tests::some();
