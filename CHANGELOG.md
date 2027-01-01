@@ -3,6 +3,14 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.11.2
+
+- Open passwords, 2FA and Stash settings inside WinUtil. The quick panel stays near the pinned icon.
+- Remember unlock for 4, 12, 24 or 168 hours across restarts. Windows protects the saved session for your user account. Anyone using your unlocked Windows session can access the vault during that time. Lock Stash manually to end it early.
+- Stash now updates its Windows startup path after a Smooth update. If an older Stash is running, quit it once before opening Stash from Smooth.
+- Google Drive setup now explains how to supply the Desktop OAuth configuration. See docs/STASH.md for details.
+- Restored the missing PawnIO module for supported DDR5 lighting. Choose Lighting → Set up or refresh LED access once and approve the Windows prompt. Only the LED task needs administrator access.
+
 ## 0.11.1
 
 - Open WinUtil → Stash for shortcuts to vault sections. Details still use the Stash window.

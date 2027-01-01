@@ -140,12 +140,18 @@ impl App {
                 if self.run.trial || self.run.hands_off {
                     self.say("Stash", tr("That did not work"));
                 } else {
-                    let at = self.pointer();
-                    self.close(true);
+                    let screen = self.screen(at.monitor);
+                    let host = if section != 0 { screen.map_or(0, |s| s.input) } else { 0 };
+                    let at = screen
+                        .filter(|_| section == 0 && at.from.w > 0.)
+                        .map_or_else(|| self.pointer(), |s| (s.m.x + (at.from.cx() * s.scale).round() as i32, s.m.y + (at.from.cy() * s.scale).round() as i32));
+                    if host == 0 {
+                        self.close(true);
+                    }
                     let link = self.link.clone();
                     let failed = tr("That did not work").to_owned();
                     std::thread::spawn(move || {
-                        if crate::vault::open(at, section).is_err() {
+                        if crate::vault::open(at, section, host).is_err() {
                             link.send(jobs::Msg::WinUtil(winutil::Event::Notice("Stash".into(), failed)));
                         }
                     });

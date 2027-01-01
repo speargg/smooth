@@ -171,7 +171,7 @@ impl App {
         let middle = sheet.min.y + HEAD / 2.0;
         let mut x = sheet.min.x + 16.0;
         let mut pressed = None;
-        for (tab, name) in [(Tab::Codes, "Codes"), (Tab::Passwords, "Passwords")] {
+        for (tab, name) in [(Tab::Codes, "2FA"), (Tab::Passwords, "Passwords")] {
             let on = motion::turn(ui.ctx(), Id::unique(("title", name)), seen == tab, motion::SMOOTH);
             let text = ui.painter().layout_no_wrap(name.to_owned(), bold(17.5), Color32::PLACEHOLDER);
             let rect = Rect::from_min_size(pos2(x, middle - text.size().y / 2.0), text.size());
@@ -188,6 +188,11 @@ impl App {
         // The badge of a new version goes where the cog was.
         let right = sheet.max.x - 24.0 - notice::room(ui.ctx(), &self.updates);
         if Self::corner_button(ui, pos2(right, middle), "Settings", settings::cog) {
+            #[cfg(all(windows, not(test)))]
+            if platform::smooth_settings() {
+                self.leave();
+                return;
+            }
             self.open_settings(Section::General);
             return;
         }

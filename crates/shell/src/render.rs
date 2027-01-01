@@ -431,6 +431,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.net.vpns.clear();
             What::Quick(Quick::Vpn)
         }
+        "settings-vault" => {
+            winutil::preview_page(19);
+            What::Settings(Page::WinUtil(19))
+        }
         "mix-open" | "settings-mix" => {
             st.mix_open = Some(false);
             if let Some(session) = st.sound.sessions.first() {

@@ -210,7 +210,7 @@ mod windows {
         Opened,
         /// The same, but with the other button, which shows what else there is to do.
         Menu,
-        Section(u8),
+        Section(u8, isize),
         /// Right after that, if it's the settings that are wanted.
         Settings,
         /// The popup was put away with the icon or the shortcut.
@@ -267,6 +267,45 @@ mod windows {
     /// How long that takes at most, in milliseconds.
     const SEEK: u64 = 250;
     /// The settings are open: an ordinary window rather than the popup.
+    // Geometry only. Keep the vault an independent capture-protected tool window.
+    static SLOT: AtomicIsize = AtomicIsize::new(0);
+
+    pub fn smooth_settings() -> bool {
+        unsafe {
+            let host = FindWindowW(wide("SmoothShellHost").as_ptr(), std::ptr::null());
+            if host.is_null() { return false; }
+            let message = RegisterWindowMessageW(wide("SmoothShellCall").as_ptr());
+            let mut pid = 0;
+            GetWindowThreadProcessId(host, &mut pid);
+            if pid == 0 || message == 0 { return false; }
+            AllowSetForegroundWindow(pid);
+            PostMessageW(host, message, 19, 0) != 0
+        }
+    }
+
+    pub fn smooth_host() -> isize {
+        std::env::args().nth(3).and_then(|v| v.parse().ok()).unwrap_or_default()
+    }
+
+    pub fn dock(host: isize) {
+        SLOT.store(host, Relaxed);
+    }
+
+    pub fn docked() -> bool { SLOT.load(Relaxed) != 0 }
+
+    fn slot() -> Option<(i32, i32, i32, i32)> {
+        let host = SLOT.load(Relaxed) as HWND;
+        if host.is_null() { return None; }
+        let pair = |name| {
+            let raw = unsafe { GetPropW(host, wide(name).as_ptr()) } as u64;
+            let value = raw.checked_sub(1)?;
+            Some(((value >> 32) as i32, value as i32))
+        };
+        let (w,h) = pair("Smooth.Stash.Size")?;
+        let (x,y) = pair("Smooth.Stash.Origin")?;
+        (w >= 200 && h >= 160 && w <= 16384 && h <= 16384).then_some((x,y,w,h))
+    }
+
     static SPREAD: AtomicBool = AtomicBool::new(false);
     /// The settings have been put in the middle, and may be dragged from there.
     static CENTRED: AtomicBool = AtomicBool::new(false);
@@ -603,6 +642,7 @@ mod windows {
         }
 
         pub fn hide(self) {
+            dock(0);
             *COMING.lock().unwrap() = None;
             if self.visible() {
                 HIDDEN_AT.store(unsafe { GetTickCount64() }, Relaxed);
@@ -715,6 +755,26 @@ mod windows {
             }
         }
 
+        pub fn follow_slot(self, full: bool) -> Option<(i32,i32)> {
+            let (mut x,mut y,mut w,mut h) = slot()?;
+            unsafe {
+                let mut now: RECT = std::mem::zeroed();
+                GetWindowRect(self.hwnd(), &mut now);
+                if !full {
+                    let width = now.right - now.left;
+                    let height = now.bottom - now.top;
+                    x += (w-width)/2;
+                    y += (h-height)/2;
+                    w = width;
+                    h = height;
+                }
+                if (now.left,now.top,now.right-now.left,now.bottom-now.top) != (x,y,w,h) {
+                    SetWindowPos(self.hwnd(), HWND_TOPMOST, x,y,w,h, SWP_NOACTIVATE);
+                }
+            }
+            Some((w,h))
+        }
+
         /// Turns the popup into an ordinary window in the middle of the screen, for the settings.
         pub fn spread(self) {
             unsafe {
@@ -724,6 +784,14 @@ mod windows {
                 self.cloak(true);
                 // The taskbar only looks at what kind of window it is when it appears.
                 ShowWindow(self.hwnd(), SW_HIDE);
+                if docked() {
+                    self.ordinary(false);
+                    if self.follow_slot(true).is_none() { return; }
+                    ShowWindow(self.hwnd(), SW_SHOW);
+                    self.front();
+                    self.uncloak_in(120);
+                    return;
+                }
                 self.ordinary(true);
                 SetWindowPos(self.hwnd(), HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
                 ShowWindow(self.hwnd(), SW_SHOW);
@@ -772,13 +840,15 @@ mod windows {
                 let mut now: RECT = std::mem::zeroed();
                 GetWindowRect(self.hwnd(), &mut now);
                 let (w, h) = size.unwrap_or((now.right - now.left, now.bottom - now.top));
-                let (x, y) = match *BESIDE.lock().unwrap() {
+                let (x,y) = if let Some((x,y,width,height)) = slot() {
+                    (x + (width-w)/2, y + (height-h)/2)
+                } else { match *BESIDE.lock().unwrap() {
                     Some(at) => under(at, (w, h)),
                     None => {
                         let screen = here();
                         screen.put(&screen.aim(None, anchor()), (w, h))
                     }
-                };
+                }};
                 if size.is_none() || (now.left, now.top, now.right - now.left, now.bottom - now.top) != (x, y, w, h) {
                     SetWindowPos(self.hwnd(), HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
                 }
@@ -936,6 +1006,7 @@ mod windows {
             unsafe { SetForegroundWindow(dialog) };
             return;
         }
+        dock(0);
         if SPREAD.swap(false, Relaxed) {
             window.cloak(true);
             window.unminimise();
@@ -994,7 +1065,9 @@ mod windows {
                     GetWindowThreadProcessId(other, &mut process);
                     AllowSetForegroundWindow(process);
                     if let Some((x, y)) = smooth_click() {
-                        PostMessageW(other, OPEN, 1 + usize::from(smooth_section()), (((x as u32 as u64) << 32) | y as u32 as u64) as isize);
+                        let section = smooth_section();
+                        let place = if section == 0 { (((x as u32 as u64) << 32) | y as u32 as u64) as isize } else { smooth_host() };
+                        PostMessageW(other, OPEN, 1 + usize::from(section), place);
                     } else {
                         PostMessageW(other, OPEN, 0, 0);
                     }
@@ -1442,7 +1515,7 @@ mod windows {
             }
             OPEN if (2..=10).contains(&w) => {
                 open(shell, false, false);
-                (shell.tell)(Event::Section((w - 1) as u8));
+                (shell.tell)(Event::Section((w - 1) as u8, l));
             }
             OPEN if w == 1 => {
                 let x = ((l as u64) >> 32) as i32;
@@ -2194,6 +2267,7 @@ mod elsewhere {
     pub fn alert(text: &str) {
         eprintln!("{text}");
     }
+    pub fn docked() -> bool { false }
     pub fn anchor() -> Option<(i32, i32)> {
         None
     }

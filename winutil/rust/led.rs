@@ -19,7 +19,7 @@ use windows::{
 use windows_sys::Win32::{
     Security::{Authorization::ConvertSidToStringSidW, *},
     Storage::FileSystem::*,
-    System::{LibraryLoader::*, Threading::*, WindowsProgramming::*, IO::DeviceIoControl},
+    System::{Threading::*, WindowsProgramming::*, IO::DeviceIoControl},
 };
 struct Owned(HANDLE);
 impl Drop for Owned {
@@ -309,22 +309,11 @@ impl MemoryBus {
             .map(|path| CreateFileW(path, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, null(), OPEN_EXISTING, 0, null_mut()))
             .find(|&h| h != INVALID_HANDLE_VALUE)?;
         let bus = Self(Owned(device));
-        let module = GetModuleHandleW(null());
-        let resource = FindResourceW(module, 201usize as *const u16, 10usize as *const u16);
-        if resource.is_null() {
-            return None;
-        }
-        let size = SizeofResource(module, resource);
-        let loaded = LoadResource(module, resource);
-        if loaded.is_null() || size == 0 {
-            return None;
-        }
-        let data = LockResource(loaded);
-        if data.is_null() {
-            return None;
-        }
+        // Embed the pinned signed module in every build, including Cargo builds
+        // without WinUtil's separate CMake resource script.
+        const MODULE: &[u8; 42404] = include_bytes!("../third_party/pawnio/SmbusPIIX4.bin");
         let mut n = 0;
-        if DeviceIoControl(device, (41394 << 16) | (0x821 << 2), data, size, null_mut(), 0, &mut n, null_mut()) == 0 {
+        if DeviceIoControl(device, (41394 << 16) | (0x821 << 2), MODULE.as_ptr().cast(), MODULE.len() as u32, null_mut(), 0, &mut n, null_mut()) == 0 {
             return None;
         }
         Some(bus)

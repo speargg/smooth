@@ -232,7 +232,7 @@ fn popup_pictures() {
     save("a list, further", &s);
     s.scroll(-900.0);
     save("a list, at the end", &s);
-    s.click("Codes");
+    s.click("2FA");
     s.wait(2);
     save("b codes", &s);
     s.click("Passwords");
@@ -274,7 +274,7 @@ fn popup_pictures() {
     save("g its code", &s);
     let mut s = tests::some();
     s.app.settings.hide_codes = true;
-    s.click("Codes");
+    s.click("2FA");
     s.click("Copy the GitHub code");
     save("f copied code", &s);
     let mut s = tests::some();
@@ -291,7 +291,7 @@ fn popup_pictures() {
     let mut s = tests::some();
     s.app.contents.accounts.clear();
     s.app.rebuild();
-    s.click("Codes");
+    s.click("2FA");
     s.wait(3);
     save("i no codes yet", &s);
     let mut s = tests::some();
@@ -351,7 +351,7 @@ fn stash_gallery() {
     };
     let mut list = tests::some();
     save("passwords", &list);
-    list.click("Codes");
+    list.click("2FA");
     list.wait(4);
     save("codes", &list);
     let mut blank = tests::empty();

@@ -183,7 +183,10 @@ impl App {
         self.after(Tick::Reveal, 30);
     }
     fn tools_shown(&self) -> bool {
-        matches!(self.panel(), Some(What::Settings(Page::WinUtil(_)))) && !matches!(winutil::view().current, 1 | 13 | 16) && self.shown.menu.is_none() && !crate::views::settings::finding(&self.st)
+        matches!(self.panel(), Some(What::Settings(Page::WinUtil(_))))
+            && !matches!(winutil::view().current, 1 | 13 | 16 | 19)
+            && self.shown.menu.is_none()
+            && !crate::views::settings::finding(&self.st)
     }
     fn tool_point(&self, n: usize, x: f32, y: f32) -> Option<(i32, i32)> {
         if !self.tools_shown() {

@@ -648,27 +648,65 @@ pub fn reset(p: Page) -> (&'static str, Vec<&'static str>) {
     }
 }
 
+/// Only navigation and local preferences live in the shell. Passwords and
+/// generated codes stay in the protected renderer, including on this page.
+fn vault_page(l: &mut List) {
+    let sections = [
+        (2, g::CLOCK, "2FA", "Codes and accounts"),
+        (1, g::KEY, "Passwords", "Logins and generator"),
+        (5, g::REFRESH, "Synchronization", "Google Drive"),
+        (4, g::SHIELD, "Security", "Unlock session and clipboard"),
+        (3, g::FOLDER, "Groups", "Organize entries"),
+        (6, g::DOWNLOAD, "Backups", "Encrypted copies and recovery"),
+        (7, g::KEYBOARD, "General", "Shortcuts and autofill"),
+        (8, g::WINDOW, "Popup", "Appearance and copy behavior"),
+        (9, g::INFO, "Overview", "Vault counts and version"),
+        (0, g::LOCK, "Quick panel", "Search, copy or lock"),
+    ];
+    for (index, row) in sections.chunks(2).enumerate() {
+        let primary = index == 0;
+        let area = l.a.cut_top(if primary { 98. } else { 78. });
+        if l.dry {
+            continue;
+        }
+        let ui = &mut l.ui;
+        let c = ui.c;
+        for (tile, &(id, icon, name, sub)) in area.columns(2, 10.).into_iter().zip(row) {
+            let card = tile.inset(0., 4.);
+            ui.plate(card, ROW_RADIUS, c.card);
+            ui.spot(card, name, ROW_RADIUS, Act::Vault(id));
+            let mut inside = card.inset(12., 0.);
+            let badge = inside.cut_left(38.).center(36., 36.);
+            if primary {
+                ui.p.fill(badge, 11., c.accent.alpha(0.15));
+            }
+            ui.p.icon(icon, badge, if primary { 20. } else { 17. }, if primary { c.accent } else { c.dim });
+            inside.cut_left(10.);
+            ui.p.icon(g::RIGHT, inside.cut_right(16.), 10., c.dim);
+            let mut label = inside.center(inside.w, 42.);
+            ui.text(name, label.cut_top(23.), if primary { 16. } else { 14. }, 600, c.text);
+            ui.text(sub, label, 12., 400, c.dim);
+        }
+    }
+    l.a.cut_top(6.);
+    l.switch(
+        tr("Pin to the bar"),
+        "Stash",
+        l.ui.st.cfg.winutil.modules.contains(&19),
+        Act::Set(Rc::new(|c| {
+            if !c.winutil.modules.contains(&19) && c.bar.zone(Island::WinUtil).is_none() {
+                c.bar.put(Island::WinUtil, Some(Zone::Right));
+            }
+            WinUtil::toggle(&mut c.winutil.modules, 19);
+        })),
+    );
+}
+
 fn rows(l: &mut List, p: Page) {
     if let Page::WinUtil(id) = p {
         match id {
             1 => devices(l),
-            19 => {
-                l.section("Stash");
-                l.button("Quick panel", "Search, copy or lock the vault", tr("Open"), Act::Vault(0));
-                for (id, name, sub) in [
-                    (1, "Passwords", "Logins, history and generator"),
-                    (2, "2FA", "Codes and accounts"),
-                    (3, "Groups", "Organize entries"),
-                    (4, "Security", "Master password, session and clipboard"),
-                    (5, "Synchronization", "Google Drive and legacy pairing"),
-                    (6, "Backups", "Encrypted copies and recovery"),
-                    (7, "General", "Shortcuts and autofill"),
-                    (8, "Popup", "Appearance and copy behavior"),
-                    (9, "Overview", "Vault counts and version"),
-                ] {
-                    l.button(name, sub, tr("Open"), Act::Vault(id));
-                }
-            }
+            19 => vault_page(l),
             13 => {
                 let r = l.a.cut_top(super::quick::mix_height(l.ui.st));
                 if !l.dry {
@@ -1767,6 +1805,18 @@ pub(super) fn winutil_mark(ui: &Ui, r: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn vault_sections_and_pin_are_accessible_in_winutil() {
+        use crate::ui::tests::{screen, state, Easel};
+        let st = state();
+        let view = Easel::new().draw(&st, screen(1080.), (600., 1000.), |ui| {
+            fill(ui, ui.p.area(), false, Page::WinUtil(19));
+        });
+        let mut ids: Vec<_> = view.spots.iter().filter_map(|b| if let Act::Vault(id) = b.act { Some(id) } else { None }).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, (0..10).collect::<Vec<_>>());
+        assert!(view.spots.iter().any(|b| b.label == tr("Pin to the bar")));
+    }
     #[test]
     fn battery_options_belong_to_expanded_device() {
         use crate::ui::tests::{screen, state, Easel};

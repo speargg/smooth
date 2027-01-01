@@ -181,7 +181,13 @@ impl App {
             if linked && card(ui, |ui| entry(ui, "Sync now", "Check for changes", End::Button("Retry")).clicked) {
                 self.cloud.due = true;
             }
-            if card(ui, |ui| entry(ui, "Continue with Google", "Only Stash app data", End::Button("Sign in")).clicked) {
+            let needs_config = !linked && !self.folder.join("google-desktop.json").is_file();
+            if needs_config {
+                remark(ui, "First setup requires the Smooth Desktop OAuth client JSON. Select it once, then sign in with Google. No Drive folder is required.");
+            }
+            let title = if linked { "Reconnect Google account" } else { "Continue with Google" };
+            let action = if needs_config { "Choose JSON" } else { "Sign in" };
+            if card(ui, |ui| entry(ui, title, "Only Stash app data", End::Button(action)).clicked) {
                 self.cloud.pending = None;
                 self.read_cloud(true);
             }
@@ -191,7 +197,7 @@ impl App {
                 remark(ui, &summary);
                 let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), door::BOX + 14.0), egui::Sense::hover());
                 let spot = Rect::from_min_size(rect.min + vec2(14.0, 0.0), vec2(rect.width() - 28.0, door::BOX));
-                if self.password_box(ui, spot, "Vault master password", action, 0.0) && !self.moved && !self.first.is_empty()
+                if self.password_box(ui, spot, if s.files.is_empty() { "Local master password" } else { "Drive vault master password" }, action, 0.0) && !self.moved && !self.first.is_empty()
                     && let Err(e) = self.confirm_cloud() { self.cloud.status = e; }
             }
         }

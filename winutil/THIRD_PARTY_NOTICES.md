@@ -75,6 +75,7 @@ that communicate with PawnIO solely through the device IO control interface.
 - PawnIO project: https://github.com/namazso/PawnIO
 - Module license: LGPL-2.1-or-later
 - Embedded binary mirror pinned from OpenRGB commit `0f8f2dccc46576f0a9dac6b70adcbf49901c6b73`
+- File `third_party/pawnio/SmbusPIIX4.bin` (SHA-256 `91f9b4b1c39e3d399ce48477a89d8f6bd3e58a2241064a4daec3a1513dff56e5`)
 
 The WinUtil implementation is independent code based on the public PawnIO
 IOCTL contract and hardware-protocol observations. No GPL OpenRGB source code

@@ -1008,6 +1008,18 @@ impl Overlay {
     /// Take clicks exactly where there is glass.
     fn mask(&mut self, st: &State) {
         let k = self.scale;
+        let slot = self.sheet.as_ref().and_then(|sheet| {
+            if !matches!(sheet.what, What::Settings(Page::WinUtil(_))) || winutil::view().current != 19 || views::settings::finding(st) {
+                return None;
+            }
+            let (mut body, _) = sheet.page.out.body?;
+            if st.rtl {
+                body.x = sheet.rect.w - body.right();
+            }
+            let r = px(body.offset(sheet.rect.x, sheet.rect.y), k);
+            Some((self.m.x + r.x.round() as i32, self.m.y + r.y.round() as i32, r.w.round() as i32, r.h.round() as i32))
+        });
+        crate::vault::set_slot(self.input, slot);
         let mut v: Vec<_> = vec![];
         if self.covers {
             v.push((0, 0, self.m.w, self.m.h, 0));

@@ -52,7 +52,7 @@ fn only_that_pages_own_and_enter_fills_it_in() {
     asks(&mut s, sign_in("github.com"));
     assert_eq!(BESIDE.get(), Some((700, 400, 1000, 440)));
     assert!(s.sees("github.com") && s.sees("alex@example.com") && s.sees("Fill in"));
-    assert!(!s.sees("Discord") && !s.sees("Codes"));
+    assert!(!s.sees("Discord") && !s.sees("2FA"));
     assert!(filled().is_none());
     s.keys(&[Key::Enter]);
     let order = FILLED.take();

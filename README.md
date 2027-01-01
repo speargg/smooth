@@ -31,7 +31,7 @@ Pin Swap to see local Steam accounts. Smooth looks for avatars in Steam’s cach
 
 Smooth owns the taskbar, the tray, startup and all application updates. Close standalone WinUtil and disable its separate startup shortcut before moving over. The embedded tools use your existing local WinUtil preferences. Trial mode leaves WinUtil workers and global shortcuts off.
 
-For LED control, select Lighting → Set up or refresh LED access and approve the Windows prompt. This installs a protected copy in Program Files under Smooth LED for the on-demand Smooth LED Control task. Only the LED command runs elevated. Enable startup in Smooth and select Apply when Smooth starts in Lighting to restore your saved LED state. Use the same setup button to refresh the protected copy after LED code changes. Remove LED access before uninstalling. Hardware support and drivers are the same as in WinUtil.
+For LED control, select Lighting → Set up or refresh LED access and approve the Windows prompt. This installs a protected copy in Program Files under Smooth LED for the on-demand Smooth LED Control task. Only the LED command runs elevated. Enable startup in Smooth and select Apply when Smooth starts in Lighting to restore your saved LED state. Use the same setup button to refresh the protected copy after LED code changes. Remove LED access before uninstalling. The supported AMD DDR5 setup requires an installed PawnIO driver. Smooth embeds the signed SmbusPIIX4 module. After updating from a build missing this module, refresh LED access once. In Task Scheduler, the last result of Smooth LED Control is 0 for success, 21 for a RAM failure, 22 for a GPU failure and 23 if both failed.
 
 ## What it does
 

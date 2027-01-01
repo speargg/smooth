@@ -43,6 +43,14 @@ pub fn autostart() -> bool {
 /// The copy that was to start with Windows is gone or lies elsewhere now: then it is this one. Another copy that is
 /// still there was chosen, and stays.
 pub fn mend_autostart() {
+    const STASH: &str = "Smooth Stash";
+    if let Some(old) = util::reg_text(HKEY_CURRENT_USER, RUN, STASH) {
+        if let Some(new) = crate::vault::updated_startup(&old) {
+            if util::reg_text(HKEY_CURRENT_USER, RUN, STASH).as_ref() == Some(&old) {
+                let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, STASH, &new);
+            }
+        }
+    }
     if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|e| !starts(&e)) {
         let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()));
     }

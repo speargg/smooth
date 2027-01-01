@@ -693,7 +693,8 @@ impl App {
         if app.vault_path().try_exists().unwrap_or(true) {
             app.page = Page::Locked;
             app.remember = app.remembered_path().exists();
-            app.unlock_remembered();
+            if !quietly { app.resume_session(); }
+            if app.lock.is_none() { app.unlock_remembered(); }
             if app.lock.is_some() {
                 app.page = Page::List;
             } else if vault::read(&app.vault_path()).is_ok_and(|bytes| vault::is_broken(&bytes)) {
@@ -706,6 +707,7 @@ impl App {
         }
         #[cfg(all(windows, not(test)))]
         if !quietly && platform::smooth_click().is_some() {
+            platform::dock(platform::smooth_host());
             app.route_stash(platform::smooth_section());
         }
         if quietly {
@@ -1485,6 +1487,7 @@ impl App {
         while let Ok(event) = self.events.try_recv() {
             match event {
                 Event::Opened | Event::Menu => {
+                    self.resume_session();
                     self.tell_phone();
                     self.stop_asking();
                     self.sheet = None;
@@ -1539,7 +1542,7 @@ impl App {
                     }
                 }
                 #[cfg(all(windows, not(test)))]
-                Event::Section(id) => self.route_stash(id),
+                Event::Section(id, host) => { platform::dock(host); self.route_stash(id); },
                 Event::Settings => {
                     // Only what's open has any to show. Otherwise the popup asks for the password first.
                     if self.lock.is_some() && !self.in_settings {
@@ -1611,6 +1614,7 @@ impl App {
         if let Some(session) = self.session.as_mut().filter(|s| s.hours != 0) {
             let left = session.remaining(now().as_secs());
             if left.is_zero() {
+                self.revoke_session();
                 self.lock_up(true);
                 self.why_locked = "The remembered session ended.".into();
             } else {
@@ -1790,6 +1794,28 @@ impl eframe::App for App {
 impl App {
     fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        #[cfg(all(windows, not(test)))]
+        if platform::docked() {
+            let Some((w, h)) = self.window.follow_slot(self.in_settings) else {
+                if self.in_settings {
+                    self.keep_group();
+                    self.unfinished = self.changed(&self.page).then(|| std::mem::replace(&mut self.page, Page::List));
+                    self.in_settings = false;
+                }
+                self.leave();
+                return;
+            };
+            if self.in_settings {
+                let native = ctx.native_pixels_per_point().unwrap_or(1.0);
+                let zoom = (w as f32 / (settings::SIZE.x - 192.0)).min(h as f32 / settings::SIZE.y) / native;
+                if (ctx.zoom_factor() - zoom).abs() > 0.005 {
+                    ctx.set_zoom_factor(zoom);
+                }
+            }
+            ctx.request_repaint_after(Duration::from_millis(40));
+        } else if (ctx.zoom_factor() - 1.0).abs() > 0.005 {
+            ctx.set_zoom_factor(1.0);
+        }
         notice::drawn(&ctx);
         self.take_input(&ctx);
         self.cover_again(&ctx);
@@ -1802,7 +1828,7 @@ impl App {
                 let size = (settings::SIZE * ctx.pixels_per_point()).round();
                 if size != self.size {
                     self.size = size;
-                    self.window.centre((size.x as i32, size.y as i32));
+                    if !platform::docked() { self.window.centre((size.x as i32, size.y as i32)); }
                     #[cfg(not(windows))]
                     ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(settings::SIZE));
                     ctx.request_repaint();
@@ -2121,6 +2147,7 @@ impl App {
                 (self.lock, self.passwords, self.problem) = (None, None, why);
                 return;
             }
+            self.session = Some(session::Session::new(now().as_secs()));
             self.spares = false;
             self.go(Page::List);
             if let Err(why) = self.set_remembered(self.remember) {
@@ -2285,7 +2312,7 @@ impl App {
             return;
         }
         let revoke = self.extended() || self.folder.join("google-drive.dat").exists();
-        self.session = None;
+        self.revoke_session();
         if std::mem::take(&mut self.settings.shared) {
             self.save_settings();
         }

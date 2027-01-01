@@ -123,7 +123,7 @@ pub fn fetch(folder: PathBuf, old: Option<Link>, interactive: bool) -> Result<Sn
         let config = json(&raw).map_err(|_| "Invalid Google client JSON.")?;
         let installed = &config["installed"];
         if installed["client_id"].as_str() != Some(DESKTOP) {
-            return Err("Select the SpeaR Stash Desktop client, project 247553837421.".into());
+            return Err("Select the Smooth Desktop client from SpeaR (spear-c418c).".into());
         }
         Link { client: DESKTOP.into(), secret: member(installed, "client_secret").map_err(|_| "Missing Desktop client secret.")?.into(), ..Link::default() }
     };

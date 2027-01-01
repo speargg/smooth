@@ -315,19 +315,19 @@ impl App {
 
     fn locking(&mut self, ui: &mut egui::Ui) {
         group(ui, "Locking", |ui| {
-            if let Some(session) = self.session.as_mut() {
+            if let Some(session) = self.session.as_ref() {
                 if let Some(hours) = time(ui, Glyph::Clock, "Remember unlock", &[0, 4, 12, 24, 168], session.hours, |h| match h {
                     0 => "Use idle timer".into(),
                     168 => "7 days".into(),
                     _ => format!("{h} hours"),
                 }) {
-                    session.hours = hours;
+                    self.duration_choice(hours);
                 }
-                if session.hours != 0 {
+                if let Some(session) = self.session.as_ref().filter(|s| s.hours != 0) {
                     let end = local(session.end());
                     quiet(ui, &format!("Until {} {:02}:{:02} local time. Anyone using this profile can read the vault.", vault::date(end), end / 3600 % 24, end / 60 % 60));
                 }
-                quiet(ui, "From password entry. Overrides idle and close timers. Ends on Windows lock or restart. Memory only.");
+                quiet(ui, "From password entry, including restarts. Overrides idle and close timers. Lock now cancels it. Use only on a private Windows profile.");
                 rule(ui);
             } else {
                 quiet(ui, "Enter your master password to choose Remember unlock.");
@@ -482,6 +482,7 @@ impl App {
 
     pub fn lock_now(&mut self) {
         // Otherwise closing and reopening it would be enough to get back in.
+        self.revoke_session();
         let forgotten = self.set_remembered(false);
         platform::forget_copied();
         self.note = None;

@@ -597,15 +597,15 @@ fn mixed() -> Screen {
 fn each_title_shows_its_own() {
     let mut s = mixed();
     let shown = |s: &Screen| ["GitHub", "Netflix", "Zebra"].map(|name| s.app.shown().iter().any(|r| r.name == name));
-    let title = |s: &Screen| s.parts.iter().find(|(name, _)| name == "Codes").unwrap().1;
+    let title = |s: &Screen| s.parts.iter().find(|(name, _)| name == "2FA").unwrap().1;
     // The passwords come first, as they're open.
     assert_eq!(shown(&s), [true, true, false]);
     let (tall, there) = (s.app.size.y, title(&s));
-    s.click("Codes");
+    s.click("2FA");
     assert_eq!(shown(&s), [true, false, true]);
     // The titles are still under the mouse.
     assert_eq!((s.app.size.y, title(&s)), (tall, there));
-    s.click("Codes");
+    s.click("2FA");
     assert_eq!(shown(&s), [true, false, true]);
     s.click("Passwords");
     assert_eq!(shown(&s), [true, true, false]);
@@ -626,7 +626,7 @@ fn what_is_only_on_the_other_page_is_found_too() {
     assert!(s.app.tab() == Tab::Passwords && s.app.seen() == Tab::Codes && s.sees("Zebra"));
     s.keys(&[Key::Escape]);
     assert!(s.app.seen() == Tab::Passwords && !s.sees("Zebra"));
-    s.click("Codes");
+    s.click("2FA");
     s.write("netf");
     assert!(s.app.seen() == Tab::Passwords && s.sees("Netflix"));
 }
@@ -655,7 +655,7 @@ fn two_with_the_same_name_can_be_told_apart() {
     s.app.settings.tiles = false;
     s.wait(1);
     assert!(s.sees("studio.alex") && s.sees("alex@example.com"), "in the list they all say it");
-    s.click("Codes");
+    s.click("2FA");
     s.wait(1);
     assert!(s.sees("studio.alex") && s.sees("alex@example.com"), "and so does every code");
     s.app.settings.few_names = true;
@@ -679,7 +679,7 @@ fn codes_are_all_as_high() {
 #[test]
 fn the_ring_counts_the_seconds() {
     let mut s = some();
-    s.click("Codes");
+    s.click("2FA");
     s.wait(1);
     let left = s.app.contents.accounts.iter().filter_map(popup::left).next().unwrap();
     assert!((1..=30).contains(&left) && s.texts.iter().any(|(t, _)| *t == left.to_string()), "{left}: {:?}", s.texts);
@@ -722,7 +722,7 @@ fn the_end_of_a_row_opens_it() {
     assert!(matches!(s.app.page, Page::Login(_)) && s.sees("Username") && s.sees("github.com") && s.app.copied.is_none());
     s.click("Back from GitHub");
     assert!(matches!(s.app.page, Page::List));
-    s.click("Codes");
+    s.click("2FA");
     s.right_click("Copy the GitHub code");
     assert!(matches!(s.app.page, Page::Login(_)) && s.sees("Password") && s.sees("Code"));
 }
@@ -733,14 +733,14 @@ fn plus_adds_what_the_page_is_about() {
     s.click("Add a password");
     assert!(s.app.in_settings && matches!(s.app.page, Page::Entry(_)));
     let mut s = some();
-    s.click("Codes");
+    s.click("2FA");
     s.click("Add a code");
     assert!(s.app.in_settings && matches!(s.app.page, Page::TypeKey { .. }));
 }
 
 #[test]
 fn a_filter_decides_what_a_click_copies() {
-    for (filter, code_next) in [("Codes", false), ("Passwords", true)] {
+    for (filter, code_next) in [("2FA", false), ("Passwords", true)] {
         let mut s = mixed();
         s.click(filter);
         s.click(if code_next { "GitHub sam" } else { "Copy the GitHub code" });
@@ -759,7 +759,7 @@ fn it_moves_and_then_rests() {
     s.app.settings.still = false;
     s.event(Event::Opened);
     // A press counts at once, however far along things are.
-    s.click("Codes");
+    s.click("2FA");
     s.click("Passwords");
     assert!(s.app.tab() == Tab::Passwords && s.app.shown().len() == 2);
     std::thread::sleep(Duration::from_millis(400));
@@ -1203,7 +1203,7 @@ fn a_shown_password_goes_away() {
     s.click("Bbb kim");
     assert!(!s.app.peek && !written_out(&s, "secret"));
     let mut s = start();
-    s.click("Codes");
+    s.click("2FA");
     s.click("Passwords");
     assert!(!written_out(&s, "secret"));
     let mut s = start();
@@ -2839,7 +2839,7 @@ fn a_new_version_is_told_about_in_the_corner() {
     assert!(!s.delay.is_zero(), "it rests");
     s.click("New version");
     s.wait(2);
-    assert_eq!(words(&s), ["Stash 9.8.7", "Finds logins quicker", "More logos", "Later", "Update"]);
+    assert_eq!(words(&s), ["Smooth Stash 9.8.7", "Finds logins quicker", "More logos", "Later", "Update"]);
     assert_eq!(tall(&s), notice::PAGE);
     s.click("Update");
     assert_eq!(s.app.updates.stage(), renew::Stage::Getting(0));
@@ -2848,7 +2848,7 @@ fn a_new_version_is_told_about_in_the_corner() {
         (renew::Stage::Ready, &["Got 9.8.7", "Waits until it’s free", "Stop"]),
         (renew::Stage::Starting, &["Starting 9.8.7", "One moment"]),
         (renew::Stage::Trouble("It didn’t start. The old one is back".into()), &["Didn’t update", "It didn’t start. The old one is back", "Later", "Again"]),
-        (renew::Stage::Done, &["Stash is up to date", "This is the new version", "OK"]),
+        (renew::Stage::Done, &["Smooth Stash is up to date", "This is the new version", "OK"]),
     ] {
         found(&s, stage.clone());
         s.wait(2);
@@ -2877,7 +2877,7 @@ fn later_leaves_it_on_the_about_page() {
     assert!(s.app.updates.stage() == renew::Stage::Quiet && matches!(s.app.page, Page::List) && !s.app.updates.dot());
     assert!(!s.parts.iter().any(|(name, _)| name == "New version"));
     s.settings(Section::About);
-    assert!(s.sees("Stash 9.8.7") && s.sees("More logos"));
+    assert!(s.sees("Smooth Stash 9.8.7") && s.sees("More logos"));
     s.click("Update");
     assert_eq!(s.app.updates.stage(), renew::Stage::Getting(0));
     // While it's locked it can be had as well, and Escape goes back to where it was.
@@ -2894,7 +2894,7 @@ fn later_leaves_it_on_the_about_page() {
 /// Every time it opens until there's an answer, and never after.
 #[test]
 fn it_asks_once_how_someone_wants_new_versions() {
-    const ASKS: &str = "Keep Stash up to date?";
+    const ASKS: &str = "Keep Smooth Stash up to date?";
     for (answer, on, auto) in [("Automatically", true, true), ("Just tell me", true, false), ("No", false, false)] {
         let mut s = Screen::with(github(), Vec::new(), Vec::new());
         s.event(Event::Opened);
@@ -2918,6 +2918,10 @@ fn it_asks_once_how_someone_wants_new_versions() {
         s.event(Event::Opened);
         assert!(!s.sees(ASKS));
         s.settings(Section::About);
+        if crate::NAME == "Smooth Stash" {
+            assert!(!s.sees("Update automatically"), "Smooth owns updates");
+            continue;
+        }
         s.click("Update automatically");
         assert_eq!((s.app.updates.on(), s.app.updates.auto()), (on, !auto));
     }
@@ -2928,6 +2932,12 @@ fn looking_for_versions_is_off_until_its_switched_on() {
     let mut s = Screen::with(github(), Vec::new(), Vec::new());
     s.settings(Section::About);
     let said = s.app.folder.join("updates.json");
+    if crate::NAME == "Smooth Stash" {
+        // Only Smooth may update the embedded helper.
+        assert!(!s.app.updates.on() && !said.exists());
+        assert!(!s.sees("Asks GitHub once a day") && !s.sees("Tell me about new versions"));
+        return;
+    }
     assert!(!s.app.updates.on() && !said.exists() && s.sees("Asks GitHub once a day"));
     s.click("Tell me about new versions");
     assert!(s.app.updates.on() && std::fs::read_to_string(&said).unwrap().contains("\"on\": true"));
@@ -2992,7 +3002,7 @@ fn an_empty_one_says_how_to_begin() {
     assert!(matches!(s.app.page, Page::Entry(_)));
     // One page can be empty while the other isn't.
     let mut s = Screen::with(github(), Vec::new(), Vec::new());
-    s.click("Codes");
+    s.click("2FA");
     assert!(s.sees("Two-step sign-in") && s.sees("Search"));
 }
 
@@ -3041,14 +3051,14 @@ fn where_the_icon_was_is_saved_once_it_closes() {
 fn the_icon_has_a_menu() {
     let mut s = mixed();
     s.event(Event::Menu);
-    for name in ["Open Stash", "Lock now", "Settings", "Quit Stash"] {
+    for name in ["Open Smooth Stash", "Lock now", "Settings", "Quit Smooth Stash"] {
         assert!(s.sees(name), "{name}");
     }
     assert!(!s.sees("Netflix") && s.app.goes_by_itself());
     // Enter copies nothing from the list that's under it.
     s.keys(&[Key::Enter]);
     assert!(s.app.copied.is_none() && s.app.menu);
-    s.click("Open Stash");
+    s.click("Open Smooth Stash");
     assert!(!s.app.menu && s.sees("Netflix"));
     s.event(Event::Menu);
     s.click("Settings");
@@ -3058,13 +3068,13 @@ fn the_icon_has_a_menu() {
     assert!(s.app.passwords.is_none() && s.app.lock.is_none() && !s.app.menu);
     // Locked, it shows nothing but the way in and the way out.
     s.event(Event::Menu);
-    assert!(s.sees("Open Stash") && s.sees("Quit Stash") && !s.sees("Settings") && !s.sees("Lock now"));
+    assert!(s.sees("Open Smooth Stash") && s.sees("Quit Smooth Stash") && !s.sees("Settings") && !s.sees("Lock now"));
     s.keys(&[Key::Escape]);
     assert!(!s.app.menu);
     s.event(Event::Opened);
-    assert!(!s.sees("Quit Stash") && matches!(s.app.page, Page::Locked));
+    assert!(!s.sees("Quit Smooth Stash") && matches!(s.app.page, Page::Locked));
     s.event(Event::Menu);
-    s.click("Quit Stash");
+    s.click("Quit Smooth Stash");
     assert!(s.app.quitting);
 }
 
@@ -3078,7 +3088,7 @@ fn quitting_from_the_menu_loses_nothing() {
     }
     s.wait(1);
     s.event(Event::Menu);
-    s.click("Quit Stash");
+    s.click("Quit Smooth Stash");
     assert!(!s.app.quitting && !s.app.menu && s.note().contains("isn't saved yet"), "{}", s.note());
 }
 
@@ -3086,10 +3096,10 @@ fn quitting_from_the_menu_loses_nothing() {
 fn it_can_be_quit_without_the_menu_too() {
     let mut s = mixed();
     s.settings(Section::About);
-    assert!(!s.sees("Quit Stash"));
+    assert!(!s.sees("Quit Smooth Stash"));
     s.app.settings.icon_settings = true;
     s.wait(2);
-    s.click("Quit Stash");
+    s.click("Quit Smooth Stash");
     assert!(s.app.quitting && s.app.passwords.is_none());
 }
 

@@ -31,13 +31,13 @@ pub enum Section {
 /// In the order they're listed: what's kept here, how it all behaves, and About at the very bottom.
 const SECTIONS: [(Section, &str, Glyph); 9] = [
     (Section::Passwords, "Passwords", Glyph::Key),
-    (Section::Codes, "Codes", Glyph::Clock),
+    (Section::Codes, "2FA", Glyph::Clock),
     (Section::Groups, "Groups", Glyph::Folder),
     (Section::General, "General", Glyph::Sliders),
     (Section::Popup, "Popup", Glyph::Window),
     (Section::Security, "Security", Glyph::Lock),
     (Section::Import, "Backup", Glyph::Save),
-    (Section::Phone, "Phone", Glyph::Phone),
+    (Section::Phone, "Sync", Glyph::Phone),
     (Section::About, "About", Glyph::Info),
 ];
 
@@ -189,6 +189,7 @@ impl App {
         if ui.style().animation_time != time {
             ui.ctx().all_styles_mut(|style| style.animation_time = time);
         }
+        let pane = if platform::docked() { whole } else {
         let (side, pane) = whole.split_left_right_at_x(whole.min.x + SIDE);
         ui.painter().rect_filled(side, CornerRadius::ZERO, SIDEBAR);
         ui.painter().vline(side.max.x, whole.y_range(), Stroke::new(1.0, Color32::from_white_alpha(14)));
@@ -199,6 +200,8 @@ impl App {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
         }
         self.sidebar(ui, side);
+        pane
+        };
 
         let close = Rect::from_center_size(pos2(whole.max.x - 28.0, whole.min.y + 33.0), Vec2::splat(26.0));
         let answer = ui.interact(close, egui::Id::unique("close"), Sense::click());

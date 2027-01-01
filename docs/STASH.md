@@ -2,10 +2,10 @@
 
 ## Dedicated Google project
 
-1. Use the dedicated SpeaR Stash Google Cloud project 247553837421. Keep it separate from spear.top and the Firebase project.
-2. Enable Google Drive API at https://console.cloud.google.com/apis/library/drive.googleapis.com .
-3. In Google Auth Platform choose Get started. Set an app name, support email, External audience and contact email. Keep the app in Testing and add a separate test account under Audience.
-4. Under [Data Access](https://console.cloud.google.com/auth/scopes?project=247553837421) choose Add or remove scopes. If necessary use Manually add scopes, Add to table, Update and Save. Add only `https://www.googleapis.com/auth/drive.appdata`. The clients use the hidden app data folder. Do not select full Drive.
+1. Use **SpeaR** (project ID `spear-c418c`, number `247553837421`). Its OAuth brand is **SpeaR Stash**. The project named `spear-stash` has a different number and does not own these OAuth clients.
+2. Enable Google Drive API at https://console.cloud.google.com/apis/library/drive.googleapis.com?project=spear-c418c .
+3. Check [Audience](https://console.cloud.google.com/auth/audience?project=spear-c418c). During External testing only listed testers can authorize. With the Drive scope, [refresh tokens expire after seven days in Testing](https://developers.google.com/identity/protocols/oauth2#expiration). Reauthorize in Stash if prompted. This is independent of the local vault timer.
+4. Under [Data Access](https://console.cloud.google.com/auth/scopes?project=spear-c418c) choose Add or remove scopes. If necessary use Manually add scopes, Add to table, Update and Save. Add only `https://www.googleapis.com/auth/drive.appdata`. The clients use the hidden app data folder. Do not select full Drive.
 5. Under Clients check Android client 247553837421-h33rep641g0iok1aeq3ruvdbkqa05u26.apps.googleusercontent.com for `top.spear.profile` with signing SHA-1 `66:B3:FC:29:90:5E:F7:B0:38:08:1A:32:87:B4:4A:EE:2F:50:93:E1`. This is the rotated release signer. For debug builds register the debug SHA-1 separately using the output of `gradlew.bat :app:signingReport`. Restrict tests to synthetic records.
 6. Use Desktop client 247553837421-tc6elsfr67mr8d23eo93ka1tdhh6ub56.apps.googleusercontent.com. On first connection select its original downloaded JSON in the Windows file picker. An optional automatic location is `%APPDATA%\Smooth Stash\google-desktop.json`. Keep this file private, never commit it or send it in chat. After a successful link, remove the downloaded file and any copies from Downloads. The saved link is encrypted under the vault key and protected by current-user DPAPI. Keep the original client configuration in secure storage in case you need to connect again.
 7. For public access the project owner must complete Google’s publication and consent requirements. Test credentials can expire. A successful build alone does not validate account access.
@@ -23,6 +23,6 @@
 
 ## Current limitations
 
-Smooth hosts the page of section shortcuts. The original Stash renderer still owns the popup and detail windows. The optional extended session lives in memory from the master-password check and overrides idle and close timers. It ends on manual lock, Windows lock or process exit. Anyone using the unlocked profile may read the vault during that interval. Keep the short timer on shared PCs. The Android locking policy is independent.
+The Stash cog opens WinUtil. Smooth publishes the content bounds of its Stash page. The protected Stash renderer draws the selected detail in a borderless window over those bounds and follows the settings panel. The quick popup still uses the native Stash renderer. The optional extended session lasts 4, 12, 24 or 168 hours from password entry. It overrides idle and close timers. Windows lock clears the open vault in memory. An explicit open in an unlocked Windows session can restore it across restarts from current-user DPAPI protected keys until expiry. Lock now cancels the saved session. The deadline is enforced locally, not by DPAPI. Anyone using the unlocked profile may read the vault during that interval. Keep the short timer on shared PCs. The Android locking policy is independent.
 
 Before relying on this with real data, exercise both directions with disposable credentials, verify matching TOTP codes, disconnect the network, change each side, restart and reconnect. Verify a concurrent edit in password history, revocation of Drive consent, backup recovery, screen locking, clipboard cleanup and Autofill on each platform.
