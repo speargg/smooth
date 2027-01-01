@@ -2,70 +2,133 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Test fallback CI instead of promoting a successful build
+        type: boolean
+        default: false
 
 permissions: {}
 
-env:
-  TAG: ${{ github.ref_name }}
-
 jobs:
-  # Everything that runs code of others, such as the build scripts of libraries, happens here and may only read.
-  build:
-    if: github.event.deleted == false
-    runs-on: windows-latest
+  select:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-    defaults:
-      run:
-        shell: bash
+      actions: read
+    outputs:
+      digest: ${{ steps.verified.outputs.digest }}
+      reuse: ${{ steps.find.outputs.hit }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: The tag, the program and the changelog agree
+      - name: Validate version, tag and changelog
+        id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          v="${TAG#v}"
-          grep -qx "version = \"$v\"" Cargo.toml
-          awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          v=$(awk '/^version = /{gsub(/"/,"",$3);print $3;exit}' Cargo.toml)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then test "$REF_NAME" = "v$v"; fi
+          grep -qx "## $v" CHANGELOG.md
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+      - name: Wait for main CI on this commit
+        if: github.event_name == 'push'
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..50}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs[0].status // "missing"')
+            if [[ "$state" == completed || ( "$state" == missing && "$i" -gt 1 ) ]]; then break; fi
+            sleep 30
+          done
+      - name: Verify the exact main build or require a full rebuild
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_REUSE: ${{ !inputs.rebuild }}
+        run: python3 .github/artifacts.py smooth
+      - name: Record verified executable hash
+        id: verified
+        if: steps.find.outputs.hit == 'true'
+        run: echo "digest=$(sha256sum verified/smooth.exe | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.find.outputs.hit == 'true'
+        with:
+          name: smooth-x64
+          path: verified/smooth.exe
+          overwrite: true
+          if-no-files-found: error
+
+  rebuild:
+    needs: select
+    if: needs.select.outputs.reuse == 'false'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [select, rebuild]
+    if: >-
+      !cancelled() && needs.select.result == 'success' &&
+      ((needs.select.outputs.reuse == 'true' && needs.rebuild.result == 'skipped') ||
+       (needs.select.outputs.reuse == 'false' && needs.rebuild.result == 'success'))
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.select.outputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: smooth-x64
+          path: target/release
+      - name: Require the verified executable before running it
+        env:
+          EXPECTED: ${{ needs.select.outputs.digest || needs.rebuild.outputs.digest }}
+        run: echo "$EXPECTED *target/release/smooth.exe" | sha256sum --check --strict
+      - name: Extract release notes
+        run: |
+          awk -v v="${TAG#v}" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
-      - run: rustup update stable --no-self-update && rustup default stable
-      - name: Prepare FFmpeg and ffprobe for Video Shrink fixtures
-        shell: pwsh
-        run: |
-          $bin = Join-Path $env:RUNNER_TEMP 'video-fixtures'
-          $archive = "$bin.zip"
-          $file = (Get-Content -Raw winutil/third_party/video-shrink/build/ffmpeg.json | ConvertFrom-Json).'win32-x64'.files[0]
-          curl.exe -fsSL --retry 2 -o $archive $file.url
-          if ($LASTEXITCODE -ne 0) { throw 'Could not download FFmpeg' }
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $file.sha256) { throw 'FFmpeg checksum mismatch' }
-          Expand-Archive $archive -DestinationPath $bin
-          $tools = Join-Path $bin $file.folder
-          foreach ($program in 'ffmpeg.exe','ffprobe.exe') {
-            & (Join-Path $tools $program) -version
-            if ($LASTEXITCODE -ne 0) { throw "$program failed" }
-          }
-          $tools >> $env:GITHUB_PATH
-      - run: cargo test --workspace --locked
-      - run: cargo build --release --locked -p smooth-shell
       - name: It says what it should
         run: test "$(target/release/smooth.exe --version | tr -d '\r')" = "Smooth ${TAG#v}"
       - name: It starts on a fresh Windows, without the Visual C++ runtime
         run: "! grep -aqi vcruntime140 target/release/smooth.exe"
-      - run: |
+      - id: package
+        run: |
           mkdir out
           cp target/release/smooth.exe notes.md out/
           cd out
           sha256sum --binary smooth.exe > SHA256SUMS.txt
+          echo "sha256=$(cut -d' ' -f1 SHA256SUMS.txt)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: release-x64
+          overwrite: true
           path: out
           if-no-files-found: error
 
   # Only this may write, and it runs nothing but the steps below.
   publish:
-    needs: build
+    needs: [select, build]
+    if: >-
+      !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      needs.select.result == 'success' && needs.build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -82,10 +145,16 @@ jobs:
         with:
           name: release-x64
           path: out
-      - run: sha256sum --check --strict SHA256SUMS.txt
+      - run: |
+          sha256sum --check --strict SHA256SUMS.txt
+          echo "$EXPECTED *smooth.exe" | sha256sum --check --strict
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
         working-directory: out
       - name: Attest build provenance
         uses: actions/attest@v4
         with:
           subject-path: out/smooth.exe
-      - run: gh release create "$TAG" out/smooth.exe out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Smooth ${TAG#v}" --notes-file out/notes.md
+      - env:
+          TAG: ${{ needs.select.outputs.tag }}
+        run: gh release create "$TAG" out/smooth.exe out/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Smooth ${TAG#v}" --notes-file out/notes.md

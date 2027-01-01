@@ -11,7 +11,7 @@ if ($env:STASH_HIT -ne 'true') {
     Copy-Item target/stash-build/release/stash.exe verified/
     Copy-Item -LiteralPath $tests[0].executable -Destination verified/session-tests.exe
 }
-$results = & ./verified/session-tests.exe 'app::session::tests'
+$results = & ./verified/session-tests.exe 'app::session::tests' | Out-String
 $results
 if ($LASTEXITCODE -or !($results -match 'test result: ok\. ([5-9]|[1-9]\d+) passed; 0 failed')) {
     throw 'Missing or failed Stash session tests'

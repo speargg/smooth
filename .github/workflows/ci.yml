@@ -4,6 +4,9 @@ on:
     branches: [main]
   pull_request:
   workflow_call:
+    outputs:
+      digest:
+        value: ${{ jobs.release.outputs.digest }}
   workflow_dispatch:
     inputs:
       cold:
@@ -132,6 +135,8 @@ jobs:
       - run: cargo test --workspace --locked
 
   release:
+    outputs:
+      digest: ${{ steps.binary.outputs.digest }}
     needs: stash
     env:
       SMOOTH_CI_STASH_SHA256: ${{ needs.stash.outputs.digest }}
@@ -152,6 +157,9 @@ jobs:
           restore-keys: |
             crates-v1-windows-x64-
       - run: cargo build --release --locked -p smooth-shell
+      - id: binary
+        run: |
+          "digest=$((Get-FileHash target/release/smooth.exe).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - run: target\release\smooth.exe --version
       - name: Check the release version
         shell: bash
