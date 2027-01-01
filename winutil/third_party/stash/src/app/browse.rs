@@ -294,7 +294,7 @@ impl App {
         if answer.hovered() && under == 0.0 {
             ui.painter().rect_filled(rect, CornerRadius::same(10), crate::app::overlay_ink(10));
         } else if under > 0.0 {
-            ui.painter().rect_filled(rect.shrink2(vec2(5.0, 2.5) * (1.0 - under)), CornerRadius::same(10), look::BLUE.gamma_multiply(under));
+            ui.painter().rect_filled(rect.shrink2(vec2(5.0, 2.5) * (1.0 - under)), CornerRadius::same(10), look().accent.gamma_multiply(0.16 * under));
         }
         ring(ui, rect, 10, &answer, look().text);
         let picture = row.icon.and_then(|icon| self.picture(ui.ctx(), icon));
@@ -309,7 +309,7 @@ impl App {
         let below = self.under(row);
         let top = if below.is_empty() { rect.center().y - 9.0 } else { rect.min.y + 6.5 };
         line(ui.painter(), pos2(start, top), room, &row.name, bold(13.5), look().text);
-        line(ui.painter(), pos2(start, rect.min.y + 25.0), room, below, medium(12.0), look().quiet.lerp_to_gamma(Color32::from_rgb(0xDF, 0xEA, 0xFF), under));
+        line(ui.painter(), pos2(start, rect.min.y + 25.0), room, below, medium(12.0), look().quiet.lerp_to_gamma(look().text, 0.3 * under));
         answer.clicked()
     }
 
@@ -320,7 +320,7 @@ impl App {
         let over = motion::turn(ui.ctx(), answer.id, answer.hovered() || answer.has_focus(), motion::QUICK);
         ui.painter().rect_filled(spot, CornerRadius::same(9), look().panel.lerp_to_gamma(look::BLUE, 0.13 + 0.08 * over));
         ring(ui, spot, 9, &answer, look().text);
-        let blue = look::BLUE.lerp_to_gamma(Color32::WHITE, 0.42);
+        let blue = look().accent;
         let act = ui.painter().text(pos2(spot.max.x - 11.0, spot.center().y), Align2::RIGHT_CENTER, action, bold(12.5), blue);
         line(ui.painter(), pos2(spot.min.x + 11.0, spot.center().y - 8.0), act.min.x - spot.min.x - 20.0, text, medium(12.5), look().text.gamma_multiply(0.85));
         answer.clicked()

@@ -73,10 +73,10 @@ impl App {
         let go = ui.interact(round, Id::unique("door button"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said));
         let down = motion::turn(&ctx, go.id.with("down"), go.is_pointer_button_down_on(), 0.08);
-        ui.painter().circle_filled(round.center(), 14.0 - down, look().panel.lerp_to_gamma(look().text, 0.14).lerp_to_gamma(look().text, ready));
+        ui.painter().circle_filled(round.center(), 14.0 - down, look().track.lerp_to_gamma(look().accent, ready));
         ring(ui, round, 14, &go, look().text);
         // The arrow moves up to the edge once there's something to send off.
-        let ink = look().quiet.lerp_to_gamma(look().panel, ready);
+        let ink = look().quiet.lerp_to_gamma(look().on_accent, ready);
         let tip = round.center() + vec2(4.0 + ready, 0.0);
         let pen = Stroke::new(1.9, ink);
         ui.painter().line_segment([tip - vec2(9.5 + ready, 0.0), tip], pen);

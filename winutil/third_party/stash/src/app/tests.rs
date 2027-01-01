@@ -2983,6 +2983,7 @@ fn a_new_version_waits_and_finds_it_locked() {
 #[test]
 fn smooth_embedded_editor_and_google() {
     crate::TEST_HOST.set(true);
+    let original = look();
     let mut s = empty();
     s.click("Add a password");
     s.wait(20);
@@ -2990,10 +2991,14 @@ fn smooth_embedded_editor_and_google() {
     assert!(s.sees("New password") && !s.sees("Backup") && !s.sees("General"));
     s.fill("Name", "Smooth fixture");
     s.click("Save");
+    assert!(s.app.logins().iter().any(|entry| entry.title == "Smooth fixture"));
+    set_theme(false, [[246;3], [252;3], [255;3], [22;3], [80;3], [0,80,150], [255;3], [210;3]]);
     s.settings(Section::Phone);
     s.wait(20);
     assert!(s.sees("Google Drive") && s.sees("Continue with Google"));
     assert!(!s.sees("Choose JSON"));
+    assert_eq!(settings::surface_color(), Color32::from_rgb(252,252,252));
+    *LOOK.write().unwrap() = original;
     crate::TEST_HOST.set(false);
 }
 

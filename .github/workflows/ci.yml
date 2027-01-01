@@ -78,12 +78,8 @@ jobs:
         run: |
           cargo update --workspace
           git diff --exit-code -- Cargo.lock
-      # Explicit workspace members avoid reformatting the upstream test suite.
-      - shell: bash
-        run: |
-          mapfile -t packages < <(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[].name')
-          test "${#packages[@]}" -gt 0
-          for package in "${packages[@]}"; do cargo fmt -p "$package" --check; done
+      # In a virtual workspace the default selection covers all members.
+      - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
 
   check:

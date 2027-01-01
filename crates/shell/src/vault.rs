@@ -1,4 +1,4 @@
-//! Smooth's in-process vault. Only screen geometry crosses the UI boundary.
+//! Smooth's in-process vault shares theme, navigation and layout with WinUtil.
 use std::fs;
 use std::io;
 use std::os::windows::fs::MetadataExt;

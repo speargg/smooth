@@ -618,7 +618,7 @@ impl App {
         let mut painter = ui.painter().clone();
         painter.multiply_opacity(here);
         painter.add(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) }.as_shape(spot, CornerRadius::same(12)));
-        painter.rect(spot, CornerRadius::same(12), Color32::from_rgb(0x34, 0x38, 0x3B), Stroke::new(1.0, crate::app::overlay_ink(24)), egui::StrokeKind::Inside);
+        painter.rect(spot, CornerRadius::same(12), crate::app::look().raised, Stroke::new(1.0, crate::app::overlay_ink(24)), egui::StrokeKind::Inside);
         painter.galley(spot.min + vec2(16.0, 9.0), text, ERROR);
     }
 
@@ -928,7 +928,7 @@ fn drop_down(ui: &egui::Ui, spot: egui::Pos2, wide: f32, offered: &[(String, usi
         ui.set_opacity(motion::follow(ui.ctx(), Id::unique("people come"), 1.0, motion::QUICK));
         let painter = ui.painter().clone();
         painter.add(egui::Shadow { offset: [0, 8], blur: 22, spread: 0, color: Color32::from_black_alpha(120) }.as_shape(rect, CornerRadius::same(11)));
-        painter.rect(rect, CornerRadius::same(11), Color32::from_rgb(0x2C, 0x30, 0x33), Stroke::new(1.0, crate::app::overlay_ink(26)), egui::StrokeKind::Inside);
+        painter.rect(rect, CornerRadius::same(11), crate::app::look().raised, Stroke::new(1.0, crate::app::overlay_ink(26)), egui::StrokeKind::Inside);
         for (i, (name, many)) in offered.iter().enumerate() {
             let line = Rect::from_min_size(rect.min + vec2(5.0, 5.0 + LINE * i as f32), vec2(wide - 10.0, LINE));
             let answer = ui.interact(line, Id::unique(("person", i)), Sense::click());

@@ -1045,8 +1045,8 @@ pub fn pick_tile(ui: &egui::Ui, rect: Rect, about: &str, words: &str, on: bool) 
     let painter = ui.painter();
     let spot = rect.shrink(1.5 * pushed(ui, &answer));
     // On a card, so a little lighter than it.
-    let ground = Color32::from_rgb(0x2A, 0x2E, 0x31).lerp_to_gamma(Color32::WHITE, 0.045 * lit(ui, &answer) * (1.0 - on)).lerp_to_gamma(Color32::from_rgb(0x1F, 0x2B, 0x40), on);
-    painter.rect(spot, CornerRadius::same(14), ground, Stroke::new(1.5, look::BLUE.gamma_multiply(on)), egui::StrokeKind::Inside);
+    let ground = look().track.lerp_to_gamma(look().text, 0.05 * lit(ui, &answer)).lerp_to_gamma(look().accent, 0.14 * on);
+    painter.rect(spot, CornerRadius::same(14), ground, Stroke::new(1.5, look().accent.gamma_multiply(on)), egui::StrokeKind::Inside);
     ring(ui, spot, 14, &answer, look().text);
     painter.text(pos2(rect.center().x, rect.max.y - 17.0), Align2::CENTER_CENTER, words, bold(12.5), look().text);
     if answer.clicked() {

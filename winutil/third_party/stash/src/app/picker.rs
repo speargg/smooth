@@ -131,7 +131,7 @@ impl App {
             ui.set_opacity(come);
             // A small tip points at what it's about.
             let tip = pos2(under.center().x, rect.min.y);
-            let fill = Color32::from_rgb(0x26, 0x29, 0x2C);
+            let fill = crate::app::look().raised;
             let edge = Stroke::new(1.0, Color32::from_white_alpha(26));
             ui.painter().add(egui::Shadow { offset: [0, 10], blur: 30, spread: 0, color: Color32::from_black_alpha(140) }.as_shape(rect, CornerRadius::same(14)));
             ui.painter().rect(rect, CornerRadius::same(14), fill, edge, egui::StrokeKind::Inside);

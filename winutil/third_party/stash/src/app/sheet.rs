@@ -694,7 +694,7 @@ impl App {
         let (title, text) = (galley(title, bold(14.0), look().text), galley(text, medium(12.5), if warns { look().quiet.lerp_to_gamma(AMBER, 0.25) } else { look().quiet }));
         let words = title.size().y + 3.0 + text.size().y;
         let (rect, _) = ui.allocate_exact_size(vec2(wide, PAD + words.max(if logo.is_some() { 34.0 } else { 0.0 }) + 12.0 + HIGH + PAD), Sense::hover());
-        ui.painter().rect_filled(rect, CornerRadius::same(ROUND), if warns { WARM } else { surface_color() });
+        ui.painter().rect_filled(rect, CornerRadius::same(ROUND), if warns { surface_color().lerp_to_gamma(WARM, 0.15) } else { surface_color() });
         if let Some((picture, name)) = logo {
             look::big_logo(ui.painter(), Rect::from_min_size(rect.min + vec2(PAD, PAD), Vec2::splat(34.0)), picture, name);
         }

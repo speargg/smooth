@@ -39,7 +39,7 @@ fn corners(at: usize, many: usize) -> CornerRadius {
 }
 
 fn rule(ui: &egui::Ui, rect: Rect) {
-    ui.painter().rect_filled(Rect::from_min_size(rect.min + vec2(PAD, 0.0), vec2(rect.width() - PAD, 1.0)), CornerRadius::ZERO, Color32::from_rgb(0x2D, 0x31, 0x34));
+    ui.painter().rect_filled(Rect::from_min_size(rect.min + vec2(PAD, 0.0), vec2(rect.width() - PAD, 1.0)), CornerRadius::ZERO, crate::app::look().track);
 }
 
 impl App {
@@ -117,7 +117,7 @@ impl App {
 
         let card = take(hero);
         let colour = self.logo_colour(row);
-        coloured(ui.painter(), card, colour, 0.40, Color32::from_rgb(0x25, 0x28, 0x2B));
+        coloured(ui.painter(), card, colour, 0.40, crate::app::look().card);
         let picture = row.icon.and_then(|icon| self.picture(&ctx, icon));
         if hero == HERO {
             look::big_logo(ui.painter(), Rect::from_center_size(pos2(card.center().x, card.min.y + 48.0), Vec2::splat(46.0)), picture.as_ref(), &row.name);
