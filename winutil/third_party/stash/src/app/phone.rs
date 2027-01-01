@@ -544,7 +544,7 @@ impl App {
             // While they're locked it can't be told whether that phone is still in step, but there is one.
             let linked = app.phone.book.is_some() || app.passwords.is_none() && app.settings.phone.is_some() && app.phone.there(&app.folder.join(BOOK));
             #[cfg(windows)]
-            if !linked && !app.phone.shut && !cfg!(test) {
+            if !linked && !app.phone.shut && (!cfg!(test) || std::env::var_os("STASH_PICTURES").is_some()) {
                 app.cloud_section(ui);
                 return;
             }

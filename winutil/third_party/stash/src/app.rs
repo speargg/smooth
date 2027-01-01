@@ -578,7 +578,7 @@ impl App {
         let (settings, damaged) = read.unwrap_or((Settings { unseen: true, ..Default::default() }, false));
         let settings = Settings { shortcut: settings.shortcut.spares_letters(), ..settings };
         platform::set_anchor(settings.anchor);
-        #[cfg(windows)]
+        #[cfg(all(windows, not(test)))]
         if let Some((x, y)) = platform::smooth_click() {
             platform::smooth_anchor(x, y);
         }
@@ -704,7 +704,7 @@ impl App {
             // Someone's passwords aren't where they were. That can't wait until the icon is pressed.
             return app;
         }
-        #[cfg(windows)]
+        #[cfg(all(windows, not(test)))]
         if !quietly && platform::smooth_click().is_some() {
             app.route_stash(platform::smooth_section());
         }
@@ -1457,7 +1457,7 @@ impl App {
 
     // ------------------------------------------------------------ what happens around the popup
 
-    #[cfg(windows)]
+    #[cfg(all(windows, not(test)))]
     fn route_stash(&mut self, id: u8) {
         let section = match id {
             1 => Section::Passwords,
@@ -1538,7 +1538,7 @@ impl App {
                         self.tell(cut.into(), false, None, Duration::from_secs(12));
                     }
                 }
-                #[cfg(windows)]
+                #[cfg(all(windows, not(test)))]
                 Event::Section(id) => self.route_stash(id),
                 Event::Settings => {
                     // Only what's open has any to show. Otherwise the popup asks for the password first.

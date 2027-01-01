@@ -337,3 +337,36 @@ fn only_the_question() {
     s.settings(Section::About);
     s.paper.draw(&s.ctx, s.size(), 2.0, WALL).save(folder.join("asks about.png")).unwrap();
 }
+
+/// Synthetic fixtures only, using the same egui draw functions as the app.
+#[cfg(windows)]
+#[test]
+#[ignore = "CI visual comparison"]
+fn stash_gallery() {
+    let dir = PathBuf::from(std::env::var_os("STASH_PICTURES").unwrap());
+    std::fs::create_dir_all(&dir).unwrap();
+    let save = |name: &str, s: &Screen| {
+        let size = if s.app.in_settings { s.size() } else { s.app.size };
+        s.paper.draw(&s.ctx, size, 2.0, WALL).save(dir.join(format!("{name}.png"))).unwrap();
+    };
+    let mut list = tests::some();
+    save("passwords", &list);
+    list.click("Codes");
+    list.wait(4);
+    save("codes", &list);
+    let mut blank = tests::empty();
+    blank.wait(4);
+    save("empty", &blank);
+    list.settings(Section::Passwords);
+    list.app.new_entry_for("Example");
+    list.wait(4);
+    save("edit", &list);
+    let mut sync = tests::some();
+    sync.settings(Section::Phone);
+    sync.wait(4);
+    save("sync", &sync);
+    blank.app.lock_up(true);
+    blank.app.go(Page::Locked);
+    blank.wait(4);
+    save("locked", &blank);
+}

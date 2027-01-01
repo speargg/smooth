@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{io::{Read, Write}, net::TcpListener, ptr::{null, null_mut}, ffi::c_void};
 use windows_sys::Win32::Networking::WinHttp::*;
 
+const DESKTOP: &str = "247553837421-tc6elsfr67mr8d23eo93ka1tdhh6ub56.apps.googleusercontent.com";
 const OFFLINE: &str = "Drive unavailable. Retrying while unlocked.";
 const AUTH: &str = "Google sign-in required.";
 const MAX: usize = 32 << 20;
@@ -108,12 +109,25 @@ pub struct Snapshot {
 
 pub fn fetch(folder: PathBuf, old: Option<Link>, interactive: bool) -> Result<Snapshot, String> {
     let mut link = if let Some(link) = old { link } else {
-        let file = folder.join("google-desktop.json");
-        let raw = Zeroizing::new(std::fs::read(&file).map_err(|_| "Place the Desktop OAuth JSON in %APPDATA%\\Smooth Stash\\google-desktop.json.")?);
-        let config = json(&raw)?;
+        let mut file = folder.join("google-desktop.json");
+        if !file.is_file() {
+            file = rfd::FileDialog::new()
+                .set_title("Select the SpeaR Stash Desktop OAuth JSON from Google Cloud")
+                .add_filter("Google Desktop client", &["json"])
+                .pick_file().ok_or("Desktop configuration cancelled.")?;
+        }
+        if std::fs::metadata(&file).map_err(|_| "Cannot read client JSON.")?.len() > 65536 {
+            return Err("Select a Google Desktop client JSON.".into());
+        }
+        let raw = Zeroizing::new(std::fs::read(&file).map_err(|_| "Cannot read client JSON.")?);
+        let config = json(&raw).map_err(|_| "Invalid Google client JSON.")?;
         let installed = &config["installed"];
-        Link { client: member(installed,"client_id")?.into(), secret: installed["client_secret"].as_str().unwrap_or_default().into(), ..Link::default() }
+        if installed["client_id"].as_str() != Some(DESKTOP) {
+            return Err("Select the SpeaR Stash Desktop client, project 247553837421.".into());
+        }
+        Link { client: DESKTOP.into(), secret: member(installed, "client_secret").map_err(|_| "Missing Desktop client secret.")?.into(), ..Link::default() }
     };
+    if link.client != DESKTOP { return Err("Disconnect and select the SpeaR Stash Desktop client.".into()); }
     let grant = if interactive { login(&link.client)? } else { format!("grant_type=refresh_token&refresh_token={}", encode(&link.refresh)) };
     let body = format!("client_id={}&client_secret={}&{grant}", encode(&link.client), encode(&link.secret));
     let auth = json(&http("oauth2.googleapis.com", "POST", "/token", "", "application/x-www-form-urlencoded", body.as_bytes())?)?;

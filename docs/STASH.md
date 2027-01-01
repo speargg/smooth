@@ -2,12 +2,12 @@
 
 ## Dedicated Google project
 
-1. Open https://console.cloud.google.com/projectcreate and create a project called SpeaR Stash. Keep it separate from spear.top and the Firebase project. Select the new project.
+1. Use the dedicated SpeaR Stash Google Cloud project 247553837421. Keep it separate from spear.top and the Firebase project.
 2. Enable Google Drive API at https://console.cloud.google.com/apis/library/drive.googleapis.com .
 3. In Google Auth Platform choose Get started. Set an app name, support email, External audience and contact email. Keep the app in Testing and add a separate test account under Audience.
-4. Under Data Access add only `https://www.googleapis.com/auth/drive.appdata`. The clients use the hidden app data folder. Do not select full Drive.
-5. Under Clients create an Android client for `top.spear.profile` with signing SHA-1 `66:B3:FC:29:90:5E:F7:B0:38:08:1A:32:87:B4:4A:EE:2F:50:93:E1`. This is the rotated release signer. For debug builds register the debug SHA-1 separately using the output of `gradlew.bat :app:signingReport`. Restrict tests to synthetic records.
-6. In the same project create a Desktop app client. Download the installed client JSON to the current Windows profile as `%APPDATA%\Smooth Stash\google-desktop.json`. Start Stash once to create the directory. Keep this file private, never commit it or send it in chat. After a successful link, remove the downloaded file and any copies from Downloads. The saved link is encrypted under the vault key and protected by current-user DPAPI. Keep the original client configuration in secure storage in case you need to connect again.
+4. Under [Data Access](https://console.cloud.google.com/auth/scopes?project=247553837421) choose Add or remove scopes. If necessary use Manually add scopes, Add to table, Update and Save. Add only `https://www.googleapis.com/auth/drive.appdata`. The clients use the hidden app data folder. Do not select full Drive.
+5. Under Clients check Android client 247553837421-h33rep641g0iok1aeq3ruvdbkqa05u26.apps.googleusercontent.com for `top.spear.profile` with signing SHA-1 `66:B3:FC:29:90:5E:F7:B0:38:08:1A:32:87:B4:4A:EE:2F:50:93:E1`. This is the rotated release signer. For debug builds register the debug SHA-1 separately using the output of `gradlew.bat :app:signingReport`. Restrict tests to synthetic records.
+6. Use Desktop client 247553837421-tc6elsfr67mr8d23eo93ka1tdhh6ub56.apps.googleusercontent.com. On first connection select its original downloaded JSON in the Windows file picker. An optional automatic location is `%APPDATA%\Smooth Stash\google-desktop.json`. Keep this file private, never commit it or send it in chat. After a successful link, remove the downloaded file and any copies from Downloads. The saved link is encrypted under the vault key and protected by current-user DPAPI. Keep the original client configuration in secure storage in case you need to connect again.
 7. For public access the project owner must complete Google’s publication and consent requirements. Test credentials can expire. A successful build alone does not validate account access.
 
 ## First use and migration

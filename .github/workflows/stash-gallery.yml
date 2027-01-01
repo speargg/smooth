@@ -1,0 +1,30 @@
+name: Stash test gallery
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/stash-gallery.yml'
+      - 'winutil/third_party/stash/src/app/pictures.rs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gallery:
+    runs-on: windows-latest
+    env:
+      STASH_PICTURES: ${{ github.workspace }}\gallery
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - name: Render six offline test cases
+        working-directory: winutil/third_party/stash
+        run: cargo test --locked --bin stash stash_gallery -- --ignored
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Smooth-test-gallery
+          path: gallery/
+          if-no-files-found: error
