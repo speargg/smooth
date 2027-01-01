@@ -5,7 +5,7 @@ use super::{
     look::BLUE,
     making::Making,
     popup::{ROUND, SIDE, code_for, digits, due, raise, tick},
-    settings::{CARD, GRASS, glyph, lit, pushed, ring},
+    settings::{surface_color, GRASS, glyph, lit, pushed, ring},
     *,
 };
 use crate::fill::{Order, Seen, Why, fits, mistaken};
@@ -460,7 +460,7 @@ impl App {
         if shown.is_empty() {
             return if sheet.looking {
                 let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-                ui.painter().rect_filled(rect, CornerRadius::same(ROUND), CARD);
+                ui.painter().rect_filled(rect, CornerRadius::same(ROUND), surface_color());
                 ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Nothing matches", medium(13.0), look().quiet);
                 true
             } else {
@@ -520,7 +520,7 @@ impl App {
         let mut taken = self.walk(ui, shown.len()).then(|| self.selected);
         let seen = shown.len().min(MANY);
         let (whole, _) = ui.allocate_exact_size(vec2(ui.available_width(), seen as f32 * ROW), Sense::hover());
-        ui.painter().rect_filled(whole, CornerRadius::same(ROUND), CARD);
+        ui.painter().rect_filled(whole, CornerRadius::same(ROUND), surface_color());
         for (line_at, at) in (self.scrolled..(self.scrolled + seen).min(shown.len())).enumerate() {
             let row = &shown[at];
             let rect = Rect::from_min_size(whole.min + vec2(0.0, line_at as f32 * ROW), vec2(whole.width(), ROW));
@@ -694,7 +694,7 @@ impl App {
         let (title, text) = (galley(title, bold(14.0), look().text), galley(text, medium(12.5), if warns { look().quiet.lerp_to_gamma(AMBER, 0.25) } else { look().quiet }));
         let words = title.size().y + 3.0 + text.size().y;
         let (rect, _) = ui.allocate_exact_size(vec2(wide, PAD + words.max(if logo.is_some() { 34.0 } else { 0.0 }) + 12.0 + HIGH + PAD), Sense::hover());
-        ui.painter().rect_filled(rect, CornerRadius::same(ROUND), if warns { WARM } else { CARD });
+        ui.painter().rect_filled(rect, CornerRadius::same(ROUND), if warns { WARM } else { surface_color() });
         if let Some((picture, name)) = logo {
             look::big_logo(ui.painter(), Rect::from_min_size(rect.min + vec2(PAD, PAD), Vec2::splat(34.0)), picture, name);
         }

@@ -124,7 +124,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
     if let Some(t) = tools.filter(|_| !finding) {
-        if t.back {
+        if t.back || t.current == 19 {
             ui.icon_button(head.cut_right(36.), g::BACK, tr("Back"), Act::WinUtil(winutil::BACK));
         }
         if t.power {

@@ -4,22 +4,15 @@ use std::io;
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-pub fn set_slot(input: isize, bounds: Option<(i32, i32, i32, i32)>) {
-    use windows::core::w;
-    use windows::Win32::Foundation::{HANDLE, HWND};
-    use windows::Win32::UI::WindowsAndMessaging::{RemovePropW, SetPropW};
-    let hwnd = HWND(input as _);
-    unsafe {
-        if let Some((x, y, w, h)) = bounds {
-            let pair = |a: i32, b: i32| HANDLE(((((a as u32 as u64) << 32) | b as u32 as u64).wrapping_add(1)) as _);
-            let _ = SetPropW(hwnd, w!("Smooth.Stash.Origin"), Some(pair(x, y)));
-            let _ = SetPropW(hwnd, w!("Smooth.Stash.Size"), Some(pair(w, h)));
-        } else {
-            let _ = RemovePropW(hwnd, w!("Smooth.Stash.Size"));
-            let _ = RemovePropW(hwnd, w!("Smooth.Stash.Origin"));
-        }
-    }
+pub fn theme(p: &smooth_core::color::Palette) {
+    let rgb = |c: smooth_core::color::Color| {
+        let c = p.solid.mix(c, c.a);
+        [c.r, c.g, c.b].map(|v| (v * 255.).round() as u8)
+    };
+    smooth_vault::set_theme(p.dark, [p.solid, p.card, p.raised, p.text, p.dim, p.accent, p.on_accent, p.track].map(rgb));
 }
+
+pub use smooth_vault::set_slot;
 
 fn legacy_dir() -> PathBuf {
     smooth_platform::util::data_dir().join("Tools").join("Stash")

@@ -1,6 +1,6 @@
 //! Going back to an earlier copy: when the file is damaged or gone, or after a mistake.
 
-use super::settings::{CARD, ICON, card, glyph, hover, lit, pill, ring, rule, sign};
+use super::settings::{surface_color, ICON, card, glyph, hover, lit, pill, ring, rule, sign};
 use super::*;
 use stash::vault::{Saved, Spare, Which};
 
@@ -225,7 +225,7 @@ fn copy_line(ui: &mut egui::Ui, place: Option<usize>, spare: &Spare) -> bool {
 
 /// How much there is in a copy, or here, on a tile.
 fn holds(ui: &egui::Ui, rect: Rect, what: &str, (passwords, codes): (usize, usize)) {
-    ui.painter().rect_filled(rect, CornerRadius::same(13), CARD);
+    ui.painter().rect_filled(rect, CornerRadius::same(13), surface_color());
     line(ui.painter(), rect.min + vec2(14.0, 11.0), rect.width() - 28.0, what, medium(12.5), look().quiet);
     let half = (rect.width() - 28.0) / 2.0;
     for (i, (many, one)) in [(passwords, "password"), (codes, "code")].into_iter().enumerate() {

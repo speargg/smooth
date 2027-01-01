@@ -1,7 +1,7 @@
 //! Bringing passwords and codes over from other apps, and saving them elsewhere. A file is only read
 //! here: what's in it is shown first, and nothing is kept until "Add" is pressed.
 
-use super::settings::{CARD, End, caption, card, entry, lit, pane_title, pill, pill_width, pushed, ring, rule, scroller, sub_title, white};
+use super::settings::{surface_color, End, caption, card, entry, lit, pane_title, pill, pill_width, pushed, ring, rule, scroller, sub_title, white};
 use super::*;
 use crate::find::{self, Export};
 use std::{collections::HashMap, io::Write};
@@ -296,7 +296,7 @@ impl App {
     /// The copies that make themselves, and one to keep somewhere else.
     fn kept_safe(&mut self, ui: &mut egui::Ui) {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 128.0), Sense::hover());
-        ui.painter().rect_filled(rect, CornerRadius::same(16), CARD);
+        ui.painter().rect_filled(rect, CornerRadius::same(16), surface_color());
         door::chest(ui.painter(), pos2(rect.min.x + 74.0, rect.center().y), 104.0, 1.0, 0.0);
         let x = rect.min.x + 134.0;
         if self.exports.kept.as_ref().is_none_or(|(when, _)| when.elapsed() > Duration::from_secs(5)) {
@@ -720,7 +720,7 @@ impl App {
     /// How much there is to add, with the logos of what it's for.
     fn what_is_new(&mut self, ui: &mut egui::Ui, passwords: usize, codes: usize, icons: &[u16]) {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 132.0), Sense::hover());
-        ui.painter().rect_filled(rect, CornerRadius::same(16), CARD);
+        ui.painter().rect_filled(rect, CornerRadius::same(16), surface_color());
         let mut y = rect.center().y - if passwords > 0 && codes > 0 { 27.0 } else { 0.0 };
         for (many, one) in [(passwords, "password"), (codes, "code")].into_iter().filter(|(many, _)| *many > 0) {
             let number = ui.painter().text(pos2(rect.min.x + 24.0, y), Align2::LEFT_CENTER, many, bold(34.0), look().text);
@@ -1131,7 +1131,7 @@ fn big_tile(ui: &egui::Ui, rect: Rect, text: &str, said: &str, out: bool) -> boo
     answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said));
     let over = lit(ui, &answer);
     let spot = rect.shrink(1.5 * pushed(ui, &answer));
-    ui.painter().rect_filled(spot, CornerRadius::same(16), CARD.lerp_to_gamma(Color32::WHITE, 0.035 * over));
+    ui.painter().rect_filled(spot, CornerRadius::same(16), surface_color().lerp_to_gamma(Color32::WHITE, 0.035 * over));
     ring(ui, spot, 16, &answer, look().text);
     line(ui.painter(), rect.min + vec2(18.0, 17.0), rect.width() - 80.0, text, bold(16.0), look().text);
     // An arrow into a tray or out of it. It moves a little the way it points.

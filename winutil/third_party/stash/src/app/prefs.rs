@@ -406,7 +406,7 @@ impl App {
         let turns = egui::Id::unique("sample turns");
         let mut again = sample.is_empty();
         let (tile, _) = ui.allocate_exact_size(vec2(ui.available_width(), 148.0), Sense::hover());
-        ui.painter().rect_filled(tile, CornerRadius::same(14), CARD);
+        ui.painter().rect_filled(tile, CornerRadius::same(14), surface_color());
         let round = ui.data(|d| d.get_temp::<u32>(turns)).unwrap_or(0);
         let turn = motion::follow(ui.ctx(), turns.with("turn"), round as f32, 0.45);
         if look::sign_button(ui, pos2(tile.max.x - 27.0, tile.min.y + 27.0), 30.0, "sample", look::Sign::Again, "Make another", false, turn) {
@@ -519,7 +519,7 @@ impl App {
                 notice::card(ui, rect, &app.updates, NAME);
             } else {
                 for ((picture, many, words), rect) in counts.into_iter().zip(beside::<3>(ui, 104.0)) {
-                    ui.painter().rect_filled(rect, CornerRadius::same(14), CARD);
+                    ui.painter().rect_filled(rect, CornerRadius::same(14), surface_color());
                     number_tile(ui.painter(), rect, picture, ICON, &counted(ui, words, app.stage.visit, many).to_string(), words);
                 }
             }

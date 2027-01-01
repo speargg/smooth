@@ -1063,10 +1063,12 @@ impl State {
     pub fn colour(&mut self, dark: bool, accent: Color) {
         if let Some(c) = self.contrast {
             self.pal = Palette::contrast(c);
+            crate::vault::theme(&self.pal);
             return;
         }
         let look = &self.cfg.look;
         self.pal = Palette::new(dark, accent, look.tint);
+        crate::vault::theme(&self.pal);
         let line = match look.border {
             Border::Normal => return,
             Border::Clear if dark => Color::WHITE.alpha(0.45),

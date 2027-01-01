@@ -2,7 +2,7 @@
 
 use super::{
     popup::{BETWEEN_TILES, CODE_FOR, Pose, ROUND, TILE, draw_code, draw_row, draw_tile, due, raise},
-    settings::{CARD, SHADOW, white},
+    settings::{surface_color, SHADOW, white},
     *,
 };
 use std::sync::OnceLock;
@@ -65,7 +65,7 @@ impl App {
         painter.multiply_opacity((2.0 * tiles - 1.0).abs());
         let showing_yet = (tiles > 0.5) == showing;
         if !showing || !showing_yet {
-            painter.rect_filled(Rect::from_min_size(start, vec2(wide, list)), CornerRadius::same(ROUND), CARD);
+            painter.rect_filled(Rect::from_min_size(start, vec2(wide, list)), CornerRadius::same(ROUND), surface_color());
         }
         for (at, row) in order.into_iter().enumerate().filter(|_| showing_yet) {
             let place = motion::follow(&ctx, egui::Id::unique(("sample", &row.name)), at as f32, motion::SMOOTH);

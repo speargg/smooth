@@ -57,8 +57,8 @@ impl App {
     pub fn password_box(&mut self, ui: &mut egui::Ui, spot: Rect, hint: &str, said: &str, red: f32) -> bool {
         let ctx = ui.ctx().clone();
         let ready = motion::turn(&ctx, Id::unique("door ready"), !self.first.is_empty(), motion::QUICK);
-        ui.painter().rect_filled(spot, CornerRadius::same(12), look().panel.lerp_to_gamma(Color32::WHITE, 0.08));
-        ui.painter().rect_stroke(spot, CornerRadius::same(12), Stroke::new(1.0, Color32::from_white_alpha(18).lerp_to_gamma(ERROR, red)), egui::StrokeKind::Inside);
+        ui.painter().rect_filled(spot, CornerRadius::same(12), look().panel.lerp_to_gamma(look().text, 0.08));
+        ui.painter().rect_stroke(spot, CornerRadius::same(12), Stroke::new(1.0, crate::app::overlay_ink(18).lerp_to_gamma(ERROR, red)), egui::StrokeKind::Inside);
         let hint = RichText::new(hint).font(medium(14.0)).color(look().quiet);
         let room = Rect::from_min_max(spot.min + vec2(15.0, 0.0), spot.max - vec2(46.0, 0.0));
         let id = Id::unique("door box");
@@ -73,7 +73,7 @@ impl App {
         let go = ui.interact(round, Id::unique("door button"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         go.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said));
         let down = motion::turn(&ctx, go.id.with("down"), go.is_pointer_button_down_on(), 0.08);
-        ui.painter().circle_filled(round.center(), 14.0 - down, look().panel.lerp_to_gamma(Color32::WHITE, 0.14).lerp_to_gamma(look().text, ready));
+        ui.painter().circle_filled(round.center(), 14.0 - down, look().panel.lerp_to_gamma(look().text, 0.14).lerp_to_gamma(look().text, ready));
         ring(ui, round, 14, &go, look().text);
         // The arrow moves up to the edge once there's something to send off.
         let ink = look().quiet.lerp_to_gamma(look().panel, ready);
@@ -159,7 +159,7 @@ fn parts(ctx: &egui::Context, across: usize) -> [TextureHandle; 3] {
         let alpha = (0..across * across).map(|i| {
             let (x, y) = (i % across * FINE, i / across * FINE);
             let hits = (0..FINE * FINE).filter(|j| within(((x + j % FINE) as f32 + 0.5) * k, ((y + j / FINE) as f32 + 0.5) * k)).count();
-            Color32::from_white_alpha((hits * 255 / (FINE * FINE)) as u8)
+            crate::app::overlay_ink((hits * 255 / (FINE * FINE)) as u8)
         });
         let picture = egui::ColorImage::new([across; 2], alpha.collect());
         ctx.load_texture("chest", picture, egui::TextureOptions::LINEAR)

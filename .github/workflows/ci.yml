@@ -78,7 +78,12 @@ jobs:
         run: |
           cargo update --workspace
           git diff --exit-code -- Cargo.lock
-      - run: cargo fmt --all --check
+      # Explicit workspace members avoid reformatting the upstream test suite.
+      - shell: bash
+        run: |
+          mapfile -t packages < <(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[].name')
+          test "${#packages[@]}" -gt 0
+          for package in "${packages[@]}"; do cargo fmt -p "$package" --check; done
       - run: cargo clippy --workspace --all-targets --locked --keep-going
 
   check:
@@ -165,6 +170,8 @@ jobs:
           target/release/smooth.exe --render settings-pins batteries.png scroll=9000
           target/release/smooth.exe --render settings-winutil compact.png screen=800x640 scale=1.25
           target/release/smooth.exe --render settings-winutil winutil.png
+          target/release/smooth.exe --render settings-vault vault.png
+          target/release/smooth.exe --render settings-vault vault-light.png light pl
           target/release/smooth.exe --render settings-lighting lighting.png light pl
           target/release/smooth.exe --render settings-find-led search.png
           target/release/smooth.exe --render settings-mouse mouse.png

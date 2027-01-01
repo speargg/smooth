@@ -149,7 +149,7 @@ pub fn eye(ui: &egui::Ui, middle: Pos2, id: &str, seen: bool) -> bool {
 /// A button whose right edge is at `end`. The main one is white. Gives its left edge too.
 pub fn chip(ui: &egui::Ui, end: Pos2, text: &str, main: bool, ready: bool) -> (Response, f32) {
     let on = motion::turn(ui.ctx(), Id::unique(("chip ready", text)), ready, motion::SMOOTH);
-    let ink = if main { look().panel } else { look().text };
+    let ink = if main { look().on_accent } else { look().text };
     let galley = ui.painter().layout_no_wrap(text.to_owned(), bold(13.0), Color32::PLACEHOLDER);
     let rect = Rect::from_min_max(pos2((end.x - galley.size().x - 30.0).round(), end.y - 15.5), pos2(end.x, end.y + 15.5));
     let answer = ui.interact(rect, Id::unique(("chip", text)), Sense::click());
@@ -160,8 +160,8 @@ pub fn chip(ui: &egui::Ui, end: Pos2, text: &str, main: bool, ready: bool) -> (R
     // What can't be pressed yet is a faint shape with faint words, whichever kind it is.
     let off = Color32::from_rgb(0x8A, 0x8F, 0x94);
     let ink = off.lerp_to_gamma(ink, on);
-    let main_fill = look().panel.lerp_to_gamma(Color32::WHITE, 0.08).lerp_to_gamma(look().text.lerp_to_gamma(Color32::from_rgb(0xD9, 0xDC, 0xDF), over), on);
-    let fill = if main { main_fill } else { look().panel.lerp_to_gamma(Color32::WHITE, 0.09 + 0.06 * over) };
+    let main_fill = look().track.lerp_to_gamma(look().accent.lerp_to_gamma(look().text, 0.08 * over), on);
+    let fill = if main { main_fill } else { look().track.lerp_to_gamma(look().text, 0.06 * over) };
     painter.rect_filled(rect.shrink(down), CornerRadius::same(9), fill);
     ring(ui, rect.shrink(2.0), 7, &answer, ink);
     painter.galley(rect.center() - galley.size() / 2.0, galley, ink);

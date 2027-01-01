@@ -10,7 +10,7 @@ pub const LINE: f32 = 40.0;
 /// The same with a second line under its words, or with its choices there because they don't fit beside them.
 const DEEP: f32 = 54.0;
 const LOW: f32 = 72.0;
-const EDGE: f32 = 24.0;
+const EDGE: f32 = 16.0;
 /// The lines of the sidebar, and what one takes up along with the space under it.
 const SPOT: f32 = 34.0;
 const STEP: f32 = 36.0;
@@ -194,10 +194,10 @@ impl App {
         if ui.style().animation_time != time {
             ui.ctx().all_styles_mut(|style| style.animation_time = time);
         }
-        let pane = if platform::docked() { whole } else {
+        let pane = if crate::integrated() || platform::docked() { whole } else {
         let (side, pane) = whole.split_left_right_at_x(whole.min.x + SIDE);
         ui.painter().rect_filled(side, CornerRadius::ZERO, SIDEBAR);
-        ui.painter().vline(side.max.x, whole.y_range(), Stroke::new(1.0, Color32::from_white_alpha(14)));
+        ui.painter().vline(side.max.x, whole.y_range(), Stroke::new(1.0, overlay_ink(14)));
 
         // The empty strip along the top moves the window, as a title bar would.
         let strip = Rect::from_min_size(whole.min, vec2(whole.width() - 52.0, 44.0));
@@ -208,13 +208,18 @@ impl App {
         pane
         };
 
-        let close = Rect::from_center_size(pos2(whole.max.x - 28.0, whole.min.y + 33.0), Vec2::splat(26.0));
-        let answer = ui.interact(close, egui::Id::unique("close"), Sense::click());
-        answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close settings"));
-        let near = lit(ui, &answer);
-        ui.painter().circle_filled(close.center(), 13.0 - pushed(ui, &answer), white(22.0 * near));
-        ring(ui, close, 13, &answer, look.text);
-        glyph(ui.painter(), Glyph::Cross, close.shrink(5.0), look.quiet.lerp_to_gamma(look.text, near));
+        let close_requested = if crate::integrated() {
+            false // WinUtil owns Back and Close.
+        } else {
+            let close = Rect::from_center_size(pos2(whole.max.x - 28.0, whole.min.y + 33.0), Vec2::splat(26.0));
+            let answer = ui.interact(close, egui::Id::unique("close"), Sense::click());
+            answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close settings"));
+            let near = lit(ui, &answer);
+            ui.painter().circle_filled(close.center(), 13.0 - pushed(ui, &answer), white(22.0 * near));
+            ring(ui, close, 13, &answer, look.text);
+            glyph(ui.painter(), Glyph::Cross, close.shrink(5.0), look.quiet.lerp_to_gamma(look.text, near));
+            answer.clicked()
+        };
 
         // Passwords and codes have their list beside whatever's open. Only the rest of it slides.
         let listed = self.browses();
@@ -239,7 +244,7 @@ impl App {
         }
         self.door_opens(ui, if listed { room } else { pane });
         self.toast(ui, room);
-        if answer.clicked() && !self.unsaved() {
+        if close_requested && !self.unsaved() {
             self.close_settings();
         }
     }
@@ -322,7 +327,7 @@ impl App {
         let spot = Rect::from_min_size(pane.max - vec2(EDGE, 20.0 - low) - size, size);
         let button = Rect::from_center_size(pos2(spot.max.x - 34.0, spot.center().y), vec2(40.0, 20.0));
         painter.add(SHADOW.as_shape(spot, CornerRadius::same(12)));
-        painter.rect(spot, CornerRadius::same(12), RAISED, Stroke::new(1.0, white(24.0)), egui::StrokeKind::Inside);
+        painter.rect(spot, CornerRadius::same(12), raised_color(), Stroke::new(1.0, white(24.0)), egui::StrokeKind::Inside);
         painter.galley(spot.min + vec2(16.0, 9.0), text, look().text);
         if !said.undo {
             return;
@@ -552,7 +557,7 @@ impl App {
             let button = add.map_or(0.0, |text| ui.painter().layout_no_wrap(text.to_owned(), bold(13.5), Color32::WHITE).size().x + 32.0);
             let (whole, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
             let rect = Rect::from_min_max(whole.min, pos2(whole.max.x - if button > 0.0 { button + 10.0 } else { 0.0 }, whole.max.y));
-            ui.painter().rect_filled(rect, CornerRadius::same(9), CARD);
+            ui.painter().rect_filled(rect, CornerRadius::same(9), surface_color());
             glyph(ui.painter(), Glyph::Find, Rect::from_center_size(pos2(rect.min.x + 20.0, rect.center().y), Vec2::splat(15.0)), look().quiet);
             let inside = Rect::from_min_max(pos2(rect.min.x + 36.0, rect.min.y), pos2(rect.max.x - 10.0, rect.max.y));
             let search = ui.put(
@@ -578,10 +583,10 @@ impl App {
 
 // -------------------------------------------------------------------- pieces
 
-pub const CARD: Color32 = Color32::from_rgb(0x20, 0x23, 0x25);
+pub fn surface_color() -> Color32 { look().card }
 const SIDEBAR: Color32 = Color32::from_rgb(0x1B, 0x1D, 0x1F);
 /// What floats over the rest: menus and notes.
-const RAISED: Color32 = Color32::from_rgb(0x30, 0x34, 0x37);
+fn raised_color() -> Color32 { look().raised }
 pub const SHADOW: egui::Shadow = egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(110) };
 const LEAF: Color32 = Color32::from_rgb(0x34, 0xA8, 0x53);
 
@@ -598,7 +603,7 @@ pub fn tone(c: [u8; 3]) -> Color32 {
 
 /// White that's hardly there, from 0 to 255.
 pub fn white(alpha: f32) -> Color32 {
-    Color32::from_white_alpha(alpha.round() as u8)
+    overlay_ink(alpha.round() as u8)
 }
 
 /// How lit something is: up to 1 while the pointer is on it or the Tab key has got to it.
@@ -680,7 +685,7 @@ pub fn remark(ui: &mut egui::Ui, text: &str) {
 
 pub fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::new()
-        .fill(CARD)
+        .fill(surface_color())
         .corner_radius(CornerRadius::same(14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -710,7 +715,7 @@ pub fn rule(ui: &mut egui::Ui) {
 pub fn hair(painter: &egui::Painter, from: f32, to: f32, y: f32) {
     let scale = painter.ctx().pixels_per_point();
     let top = (y * scale).round() / scale;
-    painter.rect_filled(Rect::from_min_max(pos2(from, top), pos2(to, top + scale.round().max(1.0) / scale)), CornerRadius::ZERO, Color32::from_white_alpha(14));
+    painter.rect_filled(Rect::from_min_max(pos2(from, top), pos2(to, top + scale.round().max(1.0) / scale)), CornerRadius::ZERO, overlay_ink(14));
 }
 
 /// An outline for whatever the Tab key has got to.
@@ -732,12 +737,12 @@ pub fn toggle(ui: &egui::Ui, id: egui::Id, end: egui::Pos2, tall: f32, on: bool)
     let held = ui.ctx().read_response(id).is_some_and(|answer| answer.is_pointer_button_down_on());
     let held = motion::turn(ui.ctx(), id.with("held"), held, motion::QUICK);
     let track = Rect::from_min_size(pos2(end.x - tall / 0.6, end.y - tall / 2.0), vec2(tall / 0.6, tall));
-    ui.painter().rect_filled(track, track.height() / 2.0, Color32::from_rgb(0x46, 0x4B, 0x4F).lerp_to_gamma(look::BLUE, slide));
+    ui.painter().rect_filled(track, track.height() / 2.0, look().track.lerp_to_gamma(look().accent, slide));
     let round = tall * 0.8;
     let wide = round + tall * (0.22 * (slide * (1.0 - slide) * 4.0)).max(0.16 * held);
     let room = track.width() - tall * 0.2 - wide;
     let knob = Rect::from_min_size(pos2(track.min.x + tall * 0.1 + room * slide, end.y - round / 2.0), vec2(wide, round));
-    ui.painter().rect_filled(knob, round / 2.0, Color32::WHITE);
+    ui.painter().rect_filled(knob, round / 2.0, look().text.lerp_to_gamma(look().on_accent, slide));
     track
 }
 
@@ -769,7 +774,7 @@ fn caps_width(painter: &egui::Painter, keys: &[&str]) -> f32 {
 /// The list that opens under `answer`, `wide` without its edges. Each line draws what's in it. Gives the one picked.
 fn menu(ui: &egui::Ui, answer: &egui::Response, names: &[String], at: usize, wide: f32, draw: impl Fn(&egui::Painter, Rect, usize)) -> Option<usize> {
     let mut picked = None;
-    let frame = egui::Frame::new().fill(RAISED).stroke(Stroke::new(1.0, white(26.0))).corner_radius(CornerRadius::same(10)).inner_margin(5).shadow(SHADOW);
+    let frame = egui::Frame::new().fill(raised_color()).stroke(Stroke::new(1.0, white(26.0))).corner_radius(CornerRadius::same(10)).inner_margin(5).shadow(SHADOW);
     egui::Popup::menu(answer).align(egui::RectAlign::BOTTOM_END).gap(5.0).width(wide).frame(frame).show(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         for (i, name) in names.iter().enumerate() {
@@ -983,12 +988,16 @@ fn behind(ui: &egui::Ui, spot: Rect, low: bool, near: f32) {
 
 /// A button at the end of a line. Whether it was pressed, and where it starts.
 pub fn small_button(ui: &egui::Ui, id: egui::Id, end: egui::Pos2, label: &str, said: &str) -> (bool, f32) {
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), bold(13.0), look().text);
+    let primary = label == "Sign in";
+    let ink = if primary { look().on_accent } else { look().text };
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), bold(13.0), ink);
     let spot = Rect::from_min_max(pos2(end.x - galley.size().x - 26.0, end.y - 14.5), pos2(end.x, end.y + 14.5));
     let press = ui.interact(spot, id, Sense::click());
     press.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, said));
     let down = pushed(ui, &press);
-    ui.painter().rect_filled(spot.shrink(down), CornerRadius::same(8), white(26.0 + 18.0 * lit(ui, &press) - 14.0 * down));
+    let near = lit(ui, &press);
+    let fill = if primary { look().accent.lerp_to_gamma(look().text, 0.08 * near) } else { white(26.0 + 18.0 * near - 14.0 * down) };
+    ui.painter().rect_filled(spot.shrink(down), CornerRadius::same(8), fill);
     ring(ui, spot, 8, &press, look().text);
     ui.painter().galley(spot.center() - galley.size() / 2.0, galley, look().text);
     (press.clicked(), spot.min.x)
@@ -996,10 +1005,10 @@ pub fn small_button(ui: &egui::Ui, id: egui::Id, end: egui::Pos2, label: &str, s
 
 /// A button as wide as its words. The main one on a page is white.
 pub fn pill(ui: &mut egui::Ui, text: &str, main: bool) -> egui::Response {
-    let ink = if main { look().panel } else { look().text };
+    let ink = if main { look().on_accent } else { look().text };
     pill_in(ui, text, ink, |near, down| {
         if main {
-            look().text.lerp_to_gamma(Color32::from_rgb(0xD9, 0xDC, 0xDF), near).lerp_to_gamma(Color32::from_rgb(0xBB, 0xBF, 0xC3), down)
+            look().accent.lerp_to_gamma(look().text, 0.08 * near).lerp_to_gamma(look().panel, 0.14 * down)
         } else {
             white(22.0 + 16.0 * near - 12.0 * down)
         }

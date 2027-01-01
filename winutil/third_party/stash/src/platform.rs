@@ -109,7 +109,7 @@ impl Shortcut {
 
 /// `STORE_DIR` overrides the folder, for a portable copy or for testing.
 pub fn data_folder() -> PathBuf {
-    if !crate::integrated() && let Some(folder) = std::env::var_os("STORE_DIR") {
+    if (cfg!(test) || !crate::integrated()) && let Some(folder) = std::env::var_os("STORE_DIR") {
         return folder.into();
     }
     let home = |name, below: &str| std::env::var_os(name).map(|home| PathBuf::from(home).join(below));
@@ -211,6 +211,7 @@ mod windows {
         /// The same, but with the other button, which shows what else there is to do.
         Menu,
         Section(u8, isize),
+        Back,
         /// Right after that, if it's the settings that are wanted.
         Settings,
         /// The popup was put away with the icon or the shortcut.
@@ -278,37 +279,41 @@ mod windows {
             let message = RegisterWindowMessageW(wide("SmoothShellCall").as_ptr());
             let mut pid = 0;
             GetWindowThreadProcessId(host, &mut pid);
-            if pid == 0 || message == 0 { return false; }
+            if pid == 0 || (crate::integrated() && pid != std::process::id()) || message == 0 { return false; }
             AllowSetForegroundWindow(pid);
             PostMessageW(host, message, 19, 0) != 0
         }
     }
 
-    // Popup actions (add, edit, groups) need the same content slot as a tile
-    // selected in WinUtil. Only accept windows belonging to that Smooth host.
+    type Bounds = (i32,i32,i32,i32);
+    static CONTENT: Mutex<Option<(isize, Bounds)>> = Mutex::new(None);
+
+    pub fn set_slot(host: isize, area: Option<Bounds>) {
+        let mut current = CONTENT.lock().unwrap();
+        if let Some(bounds) = area {
+            *current = Some((host, bounds));
+        } else if current.is_some_and(|(id,_)| id == host) {
+            *current = None;
+        }
+    }
+
+    pub fn navigate_back() -> bool {
+        if let Some(shell) = SHELL.get() && docked() {
+            (shell.tell)(Event::Back);
+            return true;
+        }
+        false
+    }
+
     pub fn request_slot() -> bool {
-        if docked() { return true; }
-        unsafe {
-            let host = FindWindowW(wide("SmoothShellHost").as_ptr(), ptr::null());
-            if host.is_null() { return !crate::integrated(); }
-            let mut pid = 0;
-            GetWindowThreadProcessId(host, &mut pid);
-            if pid == 0 || !smooth_settings() { return false; }
-            let class = wide("SmoothShell");
-            for _ in 0..80 {
-                let mut next = ptr::null_mut();
-                loop {
-                    next = FindWindowExW(ptr::null_mut(), next, class.as_ptr(), ptr::null());
-                    if next.is_null() { break; }
-                    let mut owner = 0;
-                    GetWindowThreadProcessId(next, &mut owner);
-                    if owner == pid && slot_for(next).is_some() {
-                        dock(next as isize);
-                        return true;
-                    }
-                }
-                std::thread::sleep(Duration::from_millis(15));
+        if docked() || !crate::integrated() { return true; }
+        if !smooth_settings() { return false; }
+        for _ in 0..80 {
+            if let Some((id,_)) = *CONTENT.lock().unwrap() {
+                dock(id);
+                return true;
             }
+            std::thread::sleep(Duration::from_millis(15));
         }
         false
     }
@@ -324,20 +329,9 @@ mod windows {
 
     pub fn docked() -> bool { SLOT.load(Relaxed) != 0 }
 
-    fn slot() -> Option<(i32, i32, i32, i32)> {
-        slot_for(SLOT.load(Relaxed) as HWND)
-    }
-
-    fn slot_for(host: HWND) -> Option<(i32, i32, i32, i32)> {
-        if host.is_null() { return None; }
-        let pair = |name| {
-            let raw = unsafe { GetPropW(host, wide(name).as_ptr()) } as u64;
-            let value = raw.checked_sub(1)?;
-            Some(((value >> 32) as i32, value as i32))
-        };
-        let (w,h) = pair("Smooth.Stash.Size")?;
-        let (x,y) = pair("Smooth.Stash.Origin")?;
-        (w >= 200 && h >= 160 && w <= 16384 && h <= 16384).then_some((x,y,w,h))
+    fn slot() -> Option<Bounds> {
+        let (id, (x,y,w,h)) = (*CONTENT.lock().unwrap())?;
+        (id == SLOT.load(Relaxed) && w >= 200 && h >= 160 && w <= 16384 && h <= 16384).then_some((x,y,w,h))
     }
 
     static SPREAD: AtomicBool = AtomicBool::new(false);

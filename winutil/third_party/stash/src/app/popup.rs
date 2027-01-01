@@ -3,7 +3,7 @@
 
 use super::{
     look::{Sign, sign},
-    settings::{CARD, glyph},
+    settings::{surface_color, glyph},
     *,
 };
 use egui::{Id, Painter, Pos2, Response};
@@ -30,12 +30,8 @@ pub const CODE_FOR: f32 = 70.0;
 const BETWEEN_CODES: f32 = 7.0;
 /// The end of a row, which opens it.
 const OPENS: f32 = 38.0;
-const RAISED: Color32 = Color32::from_rgb(0x2C, 0x30, 0x33);
-const HAIR: Color32 = Color32::from_rgb(0x2D, 0x31, 0x34);
-const DIM: Color32 = Color32::from_rgb(0x6A, 0x70, 0x75);
 const RED: Color32 = Color32::from_rgb(0xF8, 0x71, 0x71);
 /// Where a coloured card ends up, whatever colour it starts with.
-const PLAIN: Color32 = Color32::from_rgb(0x25, 0x28, 0x2B);
 /// For a logo in no colour at all.
 const GREY: Color32 = Color32::from_rgb(0x9A, 0xA0, 0xA6);
 
@@ -158,7 +154,7 @@ impl App {
         let answer = ui.interact(rect, Id::unique(("corner", middle.x > WIDTH - 40.0, name.len())), Sense::click());
         answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         let lit = tiles::over(ui, &answer);
-        ui.painter().rect_filled(rect.shrink(1.0), CornerRadius::same(8), Color32::from_white_alpha((lit * 20.0) as u8));
+        ui.painter().rect_filled(rect.shrink(1.0), CornerRadius::same(8), crate::app::overlay_ink((lit * 20.0) as u8));
         settings::ring(ui, rect.shrink(1.0), 8, &answer, look().text);
         // It has six teeth, so a sixth of a turn brings it back to where it was.
         let turn = motion::turn(ui.ctx(), answer.id.with("turn"), answer.hovered(), 0.4) / 6.0;
@@ -173,13 +169,15 @@ impl App {
         let mut pressed = None;
         for (tab, name) in [(Tab::Codes, "2FA"), (Tab::Passwords, "Passwords")] {
             let on = motion::turn(ui.ctx(), Id::unique(("title", name)), seen == tab, motion::SMOOTH);
-            let text = ui.painter().layout_no_wrap(name.to_owned(), bold(17.5), Color32::PLACEHOLDER);
+            let text = ui.painter().layout_no_wrap(name.to_owned(), bold(15.0), Color32::PLACEHOLDER);
             let rect = Rect::from_min_size(pos2(x, middle - text.size().y / 2.0), text.size());
             let answer = ui.interact(rect.expand2(vec2(6.0, 9.0)), Id::unique(("press title", name)), Sense::click());
             answer.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, seen == tab, name));
-            let ink = DIM.lerp_to_gamma(look().quiet, tiles::over(ui, &answer)).lerp_to_gamma(look().text, on);
+            let ink = crate::app::look().quiet.lerp_to_gamma(look().quiet, tiles::over(ui, &answer)).lerp_to_gamma(look().text, on);
             settings::ring(ui, rect.expand2(vec2(6.0, 4.0)), 8, &answer, look().text);
-            x = rect.max.x + 12.0;
+            let indicator = Rect::from_center_size(rect.center_bottom() + vec2(0.0, 5.0), vec2(18.0, 3.0));
+            ui.painter().rect_filled(indicator, 1.5, look().accent.gamma_multiply(on));
+            x = rect.max.x + 18.0;
             ui.painter().galley(rect.min, text, ink);
             if answer.clicked() && seen != tab {
                 pressed = Some(tab);
@@ -395,8 +393,8 @@ impl App {
             let sheet = Rect::from_min_size(pos2(left, top - here) + aside, vec2(WIDTH - 2.0 * SIDE, plan.tall()));
             let mut painter = painter.clone();
             painter.multiply_opacity(self.arriving(0));
-            painter.rect_filled(sheet, CornerRadius::same(ROUND), CARD);
-            blurs.push(Blur { rect: sheet, soft: Vec2::splat(18.0), colour: CARD, strength: 1.0 });
+            painter.rect_filled(sheet, CornerRadius::same(ROUND), surface_color());
+            blurs.push(Blur { rect: sheet, soft: Vec2::splat(18.0), colour: surface_color(), strength: 1.0 });
         }
         let mut soonest = Duration::MAX;
         let mut lit_before = 0.0;
@@ -457,7 +455,7 @@ impl App {
                     let ends = (at == 0, at + 1 == shown.len());
                     raise(&painter, rect, ends, lit);
                     if at > 0 {
-                        let ink = HAIR.gamma_multiply(1.0 - lit.max(lit_before));
+                        let ink = crate::app::look().track.gamma_multiply(1.0 - lit.max(lit_before));
                         painter.rect_filled(Rect::from_min_size(rect.min + vec2(52.0, 0.0), vec2(rect.width() - 52.0, 1.0)), CornerRadius::ZERO, ink);
                     }
                     draw_row(&painter, row, &pose, picture.as_ref(), self.under_popup(row));
@@ -466,7 +464,7 @@ impl App {
                 }
                 Form::Tiles => {
                     draw_tile(&painter, row, &pose, picture.as_ref(), &if self.has_twin(row) { self.whose(row) } else { String::new() });
-                    blurs.push(Blur { rect, soft: Vec2::splat(18.0), colour: CARD.lerp_to_gamma(RAISED, lit), strength: 1.0 });
+                    blurs.push(Blur { rect, soft: Vec2::splat(18.0), colour: surface_color().lerp_to_gamma(crate::app::look().raised, lit), strength: 1.0 });
                     blurs.push(Blur { rect: Rect::from_center_size(rect.center() - vec2(0.0, 11.0), Vec2::splat(28.0)), soft: Vec2::splat(22.0), colour, strength: 0.75 });
                 }
                 Form::Codes => {
@@ -477,8 +475,8 @@ impl App {
                         soonest = soonest.min(due(account));
                     }
                     draw_code(&painter, row, &pose, picture.as_ref(), colour, account, covered, &self.whose(row));
-                    blurs.push(Blur { rect, soft: Vec2::splat(18.0), colour: PLAIN, strength: 1.0 });
-                    blurs.push(Blur { rect: Rect::from_min_max(rect.min - vec2(150.0, 0.0), pos2(rect.center().x - 20.0, rect.max.y)), soft: vec2(240.0, 18.0), colour: CARD.lerp_to_gamma(colour, 0.40), strength: 1.0 });
+                    blurs.push(Blur { rect, soft: Vec2::splat(18.0), colour: crate::app::look().track, strength: 1.0 });
+                    blurs.push(Blur { rect: Rect::from_min_max(rect.min - vec2(150.0, 0.0), pos2(rect.center().x - 20.0, rect.max.y)), soft: vec2(240.0, 18.0), colour: surface_color().lerp_to_gamma(colour, 0.40), strength: 1.0 });
                 }
             }
             lit_before = lit;
@@ -581,7 +579,7 @@ impl App {
             glyph(ui.painter(), Glyph::Find, Rect::from_center_size(pos2(bar.min.x + 21.0, middle), Vec2::splat(14.0)), look().quiet.lerp_to_gamma(look().text, 0.3));
         }
         let end = bar.max.x - 41.0;
-        ui.painter().rect_filled(Rect::from_center_size(pos2(motion::near(ui.ctx(), end) + 0.5, middle), vec2(1.0, 17.0)), CornerRadius::ZERO, Color32::from_white_alpha(42));
+        ui.painter().rect_filled(Rect::from_center_size(pos2(motion::near(ui.ctx(), end) + 0.5, middle), vec2(1.0, 17.0)), CornerRadius::ZERO, crate::app::overlay_ink(42));
 
         // Before the box, so that it gets even what was typed while this was opening.
         if std::mem::take(&mut self.fresh) || ui.ctx().memory(|m| m.focused().is_none()) {
@@ -609,9 +607,10 @@ impl App {
         answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         let over = tiles::over(ui, &answer);
         let round = CornerRadius { nw: 6, sw: 6, ne: 15, se: 15 };
-        ui.painter().rect_filled(plus, round, Color32::from_white_alpha((22.0 * over) as u8));
+        ui.painter().rect_filled(plus, round, crate::app::overlay_ink((22.0 * over) as u8));
         settings::ring(ui, plus, 13, &answer, look().text);
-        sign(ui.painter(), Sign::Plus, Rect::from_center_size(pos2(bar.max.x - 21.0, middle), Vec2::splat(18.0)), look().text, 0.0);
+        ui.painter().rect_filled(plus.shrink(3.0), 9, look().accent);
+        sign(ui.painter(), Sign::Plus, Rect::from_center_size(pos2(bar.max.x - 21.0, middle), Vec2::splat(18.0)), look().on_accent, 0.0);
         if answer.on_hover_text(name).clicked() {
             self.add_one(codes);
         }
@@ -669,7 +668,7 @@ impl App {
                 let (name, tone) = (self.contents.groups[at].name.clone(), settings::tone(self.contents.groups[at].rgb()));
                 let (rect, answer) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
                 answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Open the group {name}")));
-                ui.painter().rect_filled(rect, CornerRadius::same(ROUND), CARD.lerp_to_gamma(RAISED, tiles::over(ui, &answer)));
+                ui.painter().rect_filled(rect, CornerRadius::same(ROUND), surface_color().lerp_to_gamma(crate::app::look().raised, tiles::over(ui, &answer)));
                 glyph(ui.painter(), Glyph::Folder, Rect::from_center_size(pos2(rect.min.x + 26.0, rect.center().y), Vec2::splat(15.0)), tone);
                 line(ui.painter(), pos2(rect.min.x + 52.0, rect.center().y - 8.5), 210.0, &format!("{name} group"), medium(13.5), look().text);
                 if answer.clicked() {
@@ -693,7 +692,7 @@ impl App {
 /// A few words where the list would be.
 fn nothing(ui: &mut egui::Ui, text: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same(ROUND), CARD);
+    ui.painter().rect_filled(rect, CornerRadius::same(ROUND), surface_color());
     let text = cut(ui.painter(), rect.width() - 24.0, text, medium(13.0), look().quiet);
     ui.painter().galley(rect.center() - text.size() / 2.0, text, look().quiet);
 }
@@ -709,7 +708,7 @@ pub fn raise(painter: &Painter, rect: Rect, (first, last): (bool, bool), lit: f3
     let off = 1.0 - lit;
     let corner = |end: bool| if end { ROUND } else { (off * 10.0) as u8 };
     let (top, bottom) = (corner(first), corner(last));
-    painter.rect_filled(rect.shrink2(vec2(rect.width() * 0.04, rect.height() * 0.16) * off), CornerRadius { nw: top, ne: top, sw: bottom, se: bottom }, RAISED.gamma_multiply(lit));
+    painter.rect_filled(rect.shrink2(vec2(rect.width() * 0.04, rect.height() * 0.16) * off), CornerRadius { nw: top, ne: top, sw: bottom, se: bottom }, crate::app::look().raised.gamma_multiply(lit));
 }
 
 /// "Copied" with its tick, ending at `end`. Comes and goes by itself. Gives how much of it is there.
@@ -732,8 +731,8 @@ pub fn draw_row(painter: &Painter, row: &Row, pose: &Pose, picture: Option<&egui
     let said = say_copied(painter, pos2(rect.max.x - 14.0, middle), &row.key(), pose.copied);
     let way = pos2(rect.max.x - 19.0, middle);
     if said < 1.0 {
-        painter.rect_filled(Rect::from_center_size(way, Vec2::splat(28.0)), CornerRadius::same(8), Color32::from_white_alpha((pose.over * 22.0) as u8));
-        glyph(painter, Glyph::Right, Rect::from_center_size(way + vec2(pose.over, 0.0), Vec2::splat(12.0)), DIM.lerp_to_gamma(look.text, pose.lit).gamma_multiply(1.0 - said));
+        painter.rect_filled(Rect::from_center_size(way, Vec2::splat(28.0)), CornerRadius::same(8), crate::app::overlay_ink((pose.over * 22.0) as u8));
+        glyph(painter, Glyph::Right, Rect::from_center_size(way + vec2(pose.over, 0.0), Vec2::splat(12.0)), crate::app::look().quiet.lerp_to_gamma(look.text, pose.lit).gamma_multiply(1.0 - said));
     }
     let start = rect.min.x + 52.0;
     let room = rect.max.x - start - if pose.copied { 92.0 } else { 40.0 };
@@ -754,7 +753,7 @@ pub fn draw_row(painter: &Painter, row: &Row, pose: &Pose, picture: Option<&egui
 /// One password as a tile: its logo and its name, and who it's for if that's all there is to tell it by.
 pub fn draw_tile(painter: &Painter, row: &Row, pose: &Pose, picture: Option<&egui::TextureHandle>, twin: &str) {
     let (rect, look) = (pose.rect, look());
-    painter.rect_filled(rect, CornerRadius::same(ROUND), CARD);
+    painter.rect_filled(rect, CornerRadius::same(ROUND), surface_color());
     raise(painter, rect, (true, true), pose.lit);
     let on = motion::turn(painter.ctx(), Id::unique(("tile copied", row.key())), pose.copied, motion::SMOOTH);
     let up = if twin.is_empty() { 0.0 } else { 6.0 };
@@ -792,7 +791,7 @@ pub fn draw_tile(painter: &Painter, row: &Row, pose: &Pose, picture: Option<&egu
 #[allow(clippy::too_many_arguments)]
 pub fn draw_code(painter: &Painter, row: &Row, pose: &Pose, picture: Option<&egui::TextureHandle>, colour: Color32, account: &Account, covered: bool, whose: &str) {
     let (rect, look) = (pose.rect, look());
-    coloured(painter, rect, colour, 0.34 + 0.08 * pose.lit, PLAIN.lerp_to_gamma(RAISED, pose.lit));
+    coloured(painter, rect, colour, 0.34 + 0.08 * pose.lit, crate::app::look().track.lerp_to_gamma(crate::app::look().raised, pose.lit));
     let middle = rect.center().y;
     settings::logo(painter, Rect::from_center_size(pos2(rect.min.x + 28.0, middle), Vec2::splat(30.0)), picture, &row.name);
     let said = say_copied(painter, pos2(rect.max.x - 14.0, middle), &row.key(), pose.copied);
@@ -814,7 +813,7 @@ pub fn draw_code(painter: &Painter, row: &Row, pose: &Pose, picture: Option<&egu
 /// The card of a code without its numbers, up to `end`: its colour, its logo and whose it is.
 #[allow(clippy::too_many_arguments)]
 pub fn code_for(painter: &Painter, rect: Rect, lit: f32, picture: Option<&egui::TextureHandle>, colour: Color32, row: &Row, whose: &str, end: f32) {
-    coloured(painter, rect, colour, 0.34 + 0.08 * lit, PLAIN.lerp_to_gamma(RAISED, lit));
+    coloured(painter, rect, colour, 0.34 + 0.08 * lit, crate::app::look().track.lerp_to_gamma(crate::app::look().raised, lit));
     settings::logo(painter, Rect::from_center_size(rect.left_center() + vec2(28.0, 0.0), Vec2::splat(30.0)), picture, &row.name);
     let start = rect.min.x + 55.0;
     let whose = if whose.is_empty() { row.name.clone() } else { cut_middle(painter, end - start, whose, medium(12.0)) };
@@ -823,7 +822,7 @@ pub fn code_for(painter: &Painter, rect: Rect, lit: f32, picture: Option<&egui::
 
 /// A card that goes from one colour at its left to a plain one, with everything in it as it is.
 pub fn coloured(painter: &Painter, rect: Rect, colour: Color32, strength: f32, plain: Color32) {
-    let from = CARD.lerp_to_gamma(colour, strength);
+    let from = surface_color().lerp_to_gamma(colour, strength);
     // A little downhill, as if lit from the top left.
     let shade = |at: Pos2| from.lerp_to_gamma(plain, (((at.x - rect.min.x) + (at.y - rect.min.y) * 0.18) / (rect.width() * 0.9)).clamp(0.0, 1.0));
     let mut edge = Vec::new();
@@ -888,11 +887,11 @@ fn glass(painter: &Painter, bar: Rect, blurs: &[Blur]) {
     // It stands a little off what's under it.
     painter.add(egui::epaint::Shadow { offset: [0, 2], blur: 10, spread: 0, color: Color32::from_black_alpha(70) }.as_shape(bar, CornerRadius::same(round as u8)));
     painter.add(mesh);
-    painter.rect_stroke(bar, CornerRadius::same(round as u8), Stroke::new(1.0, Color32::from_white_alpha(34)), egui::StrokeKind::Inside);
+    painter.rect_stroke(bar, CornerRadius::same(round as u8), Stroke::new(1.0, crate::app::overlay_ink(34)), egui::StrokeKind::Inside);
     let mut light = egui::Mesh::default();
     for (i, (x, strong)) in [(bar.min.x + round * 0.7, 0), (bar.min.x + round * 2.2, 40), (bar.max.x - round * 2.2, 40), (bar.max.x - round * 0.7, 0)].into_iter().enumerate() {
-        light.colored_vertex(pos2(x, bar.min.y), Color32::from_white_alpha(strong));
-        light.colored_vertex(pos2(x, bar.min.y + 1.0), Color32::from_white_alpha(strong));
+        light.colored_vertex(pos2(x, bar.min.y), crate::app::overlay_ink(strong));
+        light.colored_vertex(pos2(x, bar.min.y + 1.0), crate::app::overlay_ink(strong));
         if i > 0 {
             let v = i as u32 * 2;
             light.add_triangle(v - 2, v - 1, v);
@@ -917,7 +916,7 @@ pub fn ring(painter: &Painter, middle: Pos2, account: &Account, seen: f32) {
     let Some(period) = period(account).filter(|_| COUNTS_DOWN.get()) else { return };
     let time = now();
     let left = period as f32 - (time.as_secs() % period) as f32 - time.subsec_millis() as f32 / 1000.0;
-    painter.circle_stroke(middle, FAR, Stroke::new(THICK, Color32::from_white_alpha(28).gamma_multiply(seen)));
+    painter.circle_stroke(middle, FAR, Stroke::new(THICK, crate::app::overlay_ink(28).gamma_multiply(seen)));
     // It turns red when it had better be left alone.
     let hurry = left <= HURRY;
     paint::line(painter, &paint::arc(middle, FAR, 0.0, left / period as f32), false, THICK, if hurry { RED } else { AMBER }.gamma_multiply(seen));
@@ -1091,7 +1090,7 @@ fn roll(painter: &egui::Painter, end: egui::Pos2, code: &str, before: &str, come
     let (width, gap) = box_size(count);
     let (width, gap, between) = (width * grown, gap * grown, BETWEEN * grown);
     let round = CornerRadius::same((5.0 * grown) as u8);
-    let (full, empty) = if hurry { (AMBER.gamma_multiply(0.42), AMBER.gamma_multiply(0.10)) } else { (Color32::from_white_alpha(52), Color32::from_white_alpha(14)) };
+    let (full, empty) = if hurry { (AMBER.gamma_multiply(0.42), AMBER.gamma_multiply(0.10)) } else { (crate::app::overlay_ink(52), crate::app::overlay_ink(14)) };
     let font = bold(grown * if count > 6 { 13.0 } else { 15.0 });
     let scale = painter.ctx().pixels_per_point();
     let mut x = end.x - WIDE * grown;

@@ -267,8 +267,8 @@ fn paint(ui: &egui::Ui, spot: Rect, text: std::sync::Arc<egui::Galley>, colour: 
     let down = motion::turn(ui.ctx(), answer.id.with("down"), answer.is_pointer_button_down_on(), 0.08);
     let painter = ui.painter();
     let spot = spot.shrink(down);
-    let plain = settings::CARD.lerp_to_gamma(Color32::WHITE, 0.055 + 0.05 * over);
-    painter.rect_filled(spot, 15.0, plain.lerp_to_gamma(settings::CARD.lerp_to_gamma(colour, 0.24 + 0.06 * over), on));
+    let plain = settings::surface_color().lerp_to_gamma(Color32::WHITE, 0.055 + 0.05 * over);
+    painter.rect_filled(spot, 15.0, plain.lerp_to_gamma(settings::surface_color().lerp_to_gamma(colour, 0.24 + 0.06 * over), on));
     if on > 0.0 {
         painter.rect_stroke(spot, 15.0, Stroke::new(1.0, colour.gamma_multiply(0.55 * on)), egui::StrokeKind::Inside);
     }
@@ -325,7 +325,7 @@ pub fn shown(ui: &mut egui::Ui, groups: &[(String, Color32)]) {
         place
     }).collect();
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 70.0 + y), Sense::hover());
-    ui.painter().rect_filled(rect, CornerRadius::same(13), settings::CARD);
+    ui.painter().rect_filled(rect, CornerRadius::same(13), settings::surface_color());
     ui.painter().text(rect.min + vec2(14.0, 19.0), Align2::LEFT_CENTER, "Groups", medium(12.5), look().quiet);
     for ((text, (_, colour)), place) in texts.into_iter().zip(groups).zip(places) {
         let spot = Rect::from_min_size(rect.min + vec2(13.0, 34.0) + place.to_vec2(), vec2(text.size().x + 33.0, 24.0));
@@ -334,7 +334,7 @@ pub fn shown(ui: &mut egui::Ui, groups: &[(String, Color32)]) {
 }
 
 fn still(painter: &Painter, spot: Rect, text: std::sync::Arc<egui::Galley>, colour: Color32) {
-    painter.rect_filled(spot, 12.0, settings::CARD.lerp_to_gamma(colour, 0.22));
+    painter.rect_filled(spot, 12.0, settings::surface_color().lerp_to_gamma(colour, 0.22));
     painter.circle_filled(pos2(spot.min.x + 13.0, spot.center().y), 3.5, colour);
     painter.galley(pos2(spot.min.x + 22.0, spot.center().y - text.size().y / 2.0), text, Color32::WHITE);
 }

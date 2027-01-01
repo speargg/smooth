@@ -28,6 +28,9 @@ mod wiping;
 
 use eframe::egui;
 use stash::NAME;
+pub use app::set_theme;
+#[cfg(all(windows, not(test)))]
+pub use platform::{set_slot, navigate_back};
 
 #[global_allocator]
 static MEMORY: wiping::Wiping = wiping::Wiping(std::alloc::System);
@@ -35,14 +38,19 @@ static MEMORY: wiping::Wiping = wiping::Wiping(std::alloc::System);
 #[cfg(windows)]
 static INITIAL: std::sync::OnceLock<((i32, i32), u8, isize)> = std::sync::OnceLock::new();
 
+#[cfg(test)]
+thread_local! { static TEST_HOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+
 pub fn integrated() -> bool {
+    #[cfg(test)]
+    if TEST_HOST.get() { return true; }
     #[cfg(windows)]
     { INITIAL.get().is_some() }
     #[cfg(not(windows))]
     { false }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 pub fn retire(root: &std::path::Path) -> bool {
     !platform::older_smooth_copy(root) || platform::quit_running()
 }
@@ -62,7 +70,7 @@ pub fn fill_helper() -> ! {
 
 // Called on a Smooth worker thread. Start one renderer for the shell lifetime.
 // Later requests only carry screen coordinates or a WinUtil content handle.
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 pub fn open(point: (i32, i32), section: u8, host: isize) -> Result<(), String> {
     if section > 9 || (section != 0 && host == 0) {
         return Err("Missing WinUtil page".into());

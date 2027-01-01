@@ -1,6 +1,6 @@
 //! Putting codes and passwords that belong together on one line.
 
-use super::settings::{CARD, caption, card, gap, glyph, hair, hover, lit, logo, pill, ring, rule, scroller, small_button, sub_title, toggle};
+use super::settings::{surface_color, caption, card, gap, glyph, hair, hover, lit, logo, pill, ring, rule, scroller, small_button, sub_title, toggle};
 use super::*;
 use egui::Id;
 
@@ -189,7 +189,7 @@ impl App {
         let fits = (ui.available_height() - 18.0) / LINE;
         let height = LINE * if fits >= rows.len() as f32 { rows.len() as f32 } else { (fits - 0.5).floor().max(1.0) + 0.5 };
         let (outer, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-        ui.painter().rect_filled(outer, CornerRadius::same(12), CARD);
+        ui.painter().rect_filled(outer, CornerRadius::same(12), surface_color());
         ui.scope_builder(egui::UiBuilder::new().max_rect(outer), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             scroller(ui, height).auto_shrink(false).id_salt("choices").show_rows(ui, LINE, rows.len(), |ui, range| {

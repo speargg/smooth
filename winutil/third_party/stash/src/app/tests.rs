@@ -2979,6 +2979,24 @@ fn a_new_version_waits_and_finds_it_locked() {
     assert!(!s.app.lent && s.app.lock.is_none(), "it stays locked");
 }
 
+#[cfg(windows)]
+#[test]
+fn smooth_embedded_editor_and_google() {
+    crate::TEST_HOST.set(true);
+    let mut s = empty();
+    s.click("Add a password");
+    s.wait(20);
+    assert!(matches!(s.app.page, Page::Entry(_)) && !s.app.browses());
+    assert!(s.sees("New password") && !s.sees("Backup") && !s.sees("General"));
+    s.fill("Name", "Smooth fixture");
+    s.click("Save");
+    s.settings(Section::Phone);
+    s.wait(20);
+    assert!(s.sees("Google Drive") && s.sees("Continue with Google"));
+    assert!(!s.sees("Choose JSON"));
+    crate::TEST_HOST.set(false);
+}
+
 #[test]
 fn an_empty_one_says_how_to_begin() {
     let mut s = empty();

@@ -409,7 +409,7 @@ impl App {
             let edit = egui::TextEdit::singleline(text)
                 .id(Id::unique(("box", id)))
                 .frame(egui::Frame::NONE)
-                .hint_text(RichText::new(hint).font(font.clone()).color(look().quiet.gamma_multiply(0.6)))
+                .hint_text(RichText::new(hint).font(font.clone()).color(look().quiet.gamma_multiply(0.78)))
                 .font(font)
                 .text_color(ink)
                 .align(Align2::LEFT_CENTER);
@@ -456,7 +456,7 @@ impl App {
         let long = ui.painter().layout_no_wrap(draft.now.username.clone(), medium(14.0), look().text).size().x;
         let end = rect.max.x - 12.0 - room;
         if !answer.has_focus() && long > end - rect.min.x - VALUE {
-            look::fade(ui.painter(), Rect::from_min_max(pos2(end - 24.0, rect.min.y + 8.0), pos2(end + 1.0, rect.max.y - 8.0)), settings::CARD);
+            look::fade(ui.painter(), Rect::from_min_max(pos2(end - 24.0, rect.min.y + 8.0), pos2(end + 1.0, rect.max.y - 8.0)), settings::surface_color());
         }
         if room > 0.0 {
             let open = draft.menu.is_some();
@@ -618,7 +618,7 @@ impl App {
         let mut painter = ui.painter().clone();
         painter.multiply_opacity(here);
         painter.add(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(110) }.as_shape(spot, CornerRadius::same(12)));
-        painter.rect(spot, CornerRadius::same(12), Color32::from_rgb(0x34, 0x38, 0x3B), Stroke::new(1.0, Color32::from_white_alpha(24)), egui::StrokeKind::Inside);
+        painter.rect(spot, CornerRadius::same(12), Color32::from_rgb(0x34, 0x38, 0x3B), Stroke::new(1.0, crate::app::overlay_ink(24)), egui::StrokeKind::Inside);
         painter.galley(spot.min + vec2(16.0, 9.0), text, ERROR);
     }
 
@@ -868,7 +868,7 @@ pub fn length_slider(ui: &egui::Ui, track: Rect, now: usize) -> usize {
     }
     let x = track.min.x + (length - make::SHORTEST) as f32 / span * track.width();
     let painter = ui.painter();
-    painter.rect_filled(Rect::from_min_max(pos2(track.min.x, y - 1.5), pos2(track.max.x, y + 1.5)), 1.5, Color32::from_white_alpha(32));
+    painter.rect_filled(Rect::from_min_max(pos2(track.min.x, y - 1.5), pos2(track.max.x, y + 1.5)), 1.5, crate::app::overlay_ink(32));
     painter.rect_filled(Rect::from_min_max(pos2(track.min.x, y - 1.5), pos2(x, y + 1.5)), 1.5, look::BLUE);
     painter.circle_filled(pos2(x, y), 6.5, Color32::WHITE);
     settings::ring(ui, Rect::from_center_size(pos2(x, y), Vec2::splat(20.0)), 10, &slide, look().text);
@@ -883,8 +883,8 @@ pub fn head(ui: &egui::Ui, whole: Rect, title: &str, ready: bool) -> (bool, bool
     let y = whole.min.y + 32.0;
     let cancel = look::words(ui, pos2(whole.min.x + 22.0, y), "Cancel", look().quiet, look().text).clicked();
     ui.painter().text(pos2(whole.center().x, y), Align2::CENTER_CENTER, title, bold(14.0), look().text);
-    // Beside the cross that closes the window.
-    let save = look::chip(ui, pos2(whole.max.x - 50.0, y), "Save", true, ready).0.clicked();
+    let inset = if crate::integrated() { 16.0 } else { 50.0 };
+    let save = look::chip(ui, pos2(whole.max.x - inset, y), "Save", true, ready).0.clicked();
     (cancel, save)
 }
 
@@ -928,7 +928,7 @@ fn drop_down(ui: &egui::Ui, spot: egui::Pos2, wide: f32, offered: &[(String, usi
         ui.set_opacity(motion::follow(ui.ctx(), Id::unique("people come"), 1.0, motion::QUICK));
         let painter = ui.painter().clone();
         painter.add(egui::Shadow { offset: [0, 8], blur: 22, spread: 0, color: Color32::from_black_alpha(120) }.as_shape(rect, CornerRadius::same(11)));
-        painter.rect(rect, CornerRadius::same(11), Color32::from_rgb(0x2C, 0x30, 0x33), Stroke::new(1.0, Color32::from_white_alpha(26)), egui::StrokeKind::Inside);
+        painter.rect(rect, CornerRadius::same(11), Color32::from_rgb(0x2C, 0x30, 0x33), Stroke::new(1.0, crate::app::overlay_ink(26)), egui::StrokeKind::Inside);
         for (i, (name, many)) in offered.iter().enumerate() {
             let line = Rect::from_min_size(rect.min + vec2(5.0, 5.0 + LINE * i as f32), vec2(wide - 10.0, LINE));
             let answer = ui.interact(line, Id::unique(("person", i)), Sense::click());
@@ -939,7 +939,7 @@ fn drop_down(ui: &egui::Ui, spot: egui::Pos2, wide: f32, offered: &[(String, usi
             if *at == Some(i) {
                 painter.rect_filled(line.shrink2(vec2(0.0, 1.0)), CornerRadius::same(7), look::BLUE);
             }
-            let ink = if *at == Some(i) { Color32::from_white_alpha(200) } else { look().quiet };
+            let ink = if *at == Some(i) { crate::app::overlay_ink(200) } else { look().quiet };
             let count = painter.text(pos2(line.max.x - 9.0, line.center().y), Align2::RIGHT_CENTER, many, medium(12.0), ink);
             super::line(&painter, pos2(line.min.x + 8.0, line.center().y - 8.5), count.min.x - line.min.x - 18.0, name, medium(13.5), look().text);
             if answer.clicked() {
@@ -956,7 +956,7 @@ fn cross(ui: &egui::Ui, middle: egui::Pos2, name: &str) -> bool {
     let answer = ui.interact(spot, Id::unique(("cross", name)), Sense::click());
     answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     let over = motion::turn(ui.ctx(), answer.id, answer.hovered() || answer.has_focus(), motion::QUICK);
-    ui.painter().rect_filled(spot, CornerRadius::same(7), Color32::from_white_alpha((over * 20.0) as u8));
+    ui.painter().rect_filled(spot, CornerRadius::same(7), crate::app::overlay_ink((over * 20.0) as u8));
     settings::ring(ui, spot, 7, &answer, look().text);
     glyph(ui.painter(), Glyph::Cross, spot.shrink(7.0), look().quiet.lerp_to_gamma(look().text, over));
     answer.clicked()
@@ -979,7 +979,7 @@ pub fn labelled(ui: &mut egui::Ui, label: &str, hint: &str, text: &mut String, h
         egui::TextEdit::singleline(text)
             .password(hidden)
             .frame(egui::Frame::NONE)
-            .hint_text(RichText::new(hint).color(look().quiet.gamma_multiply(0.6)))
+            .hint_text(RichText::new(hint).color(look().quiet.gamma_multiply(0.78)))
             .align(Align2::LEFT_CENTER),
     );
     look::cursor_inside(ui.ctx(), answer.id, text);

@@ -4,7 +4,7 @@ use super::{
     browse::Part,
     look::{self, FAINT, Sign},
     popup::{WIDE, sized_boxes},
-    settings::{CARD, ring},
+    settings::{surface_color, ring},
     *,
 };
 use egui::{Id, Painter, Pos2, Response};
@@ -246,7 +246,7 @@ pub fn pressable(ui: &egui::Ui, painter: &Painter, rect: Rect, id: &str, said: &
     }
     let down = motion::turn(ui.ctx(), answer.id.with("down"), answer.is_pointer_button_down_on(), 0.08);
     let spot = rect.shrink(down * 1.5);
-    painter.rect_filled(spot, CornerRadius::same(13), CARD.lerp_to_gamma(Color32::WHITE, 0.055 * over(ui, &answer)));
+    painter.rect_filled(spot, CornerRadius::same(13), surface_color().lerp_to_gamma(Color32::WHITE, 0.055 * over(ui, &answer)));
     ring(ui, spot, 13, &answer, look().text);
     if ready { answer.on_hover_cursor(egui::CursorIcon::PointingHand) } else { answer }
 }

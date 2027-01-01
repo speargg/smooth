@@ -141,6 +141,7 @@ impl App {
                     self.say("Stash", tr("That did not work"));
                 } else {
                     let screen = self.screen(at.monitor);
+                    crate::vault::theme(&self.st.pal);
                     let host = if section != 0 { screen.map_or(0, |s| s.input) } else { 0 };
                     let at = screen.map_or_else(
                         || self.pointer(),
@@ -169,6 +170,9 @@ impl App {
                 if self.run.trial || self.run.hands_off {
                     self.say("WinUtil", tr("That did not work"));
                 } else {
+                    if page == winutil::BACK && winutil::view().current == 19 && smooth_vault::navigate_back() {
+                        return;
+                    }
                     if matches!(page, winutil::BACK | winutil::POWER) {
                         winutil::open(page)
                     } else {

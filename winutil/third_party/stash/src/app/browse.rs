@@ -4,7 +4,7 @@ use super::{
     look::{self, FAINT, Sign},
     popup::due,
     tiles::{CodePress, Press},
-    settings::{CARD, glyph, hair, pill, pill_width, ring, tone},
+    settings::{surface_color, glyph, hair, pill, pill_width, ring, tone},
     *,
 };
 use egui::Id;
@@ -60,6 +60,7 @@ enum Act {
 impl App {
     /// Is the list there? Pages that go with it leave it where it is.
     pub fn browses(&self) -> bool {
+        if crate::integrated() && matches!(self.page, Page::Entry(_)) { return false; }
         let open = match self.section {
             Section::Passwords => self.passwords.is_some(),
             Section::Codes => true,
@@ -125,7 +126,7 @@ impl App {
         self.moved = false;
         let (column, beside) = pane.split_left_right_at_x(pane.min.x + LIST);
         let looking = matches!(self.page, Page::Settings);
-        ui.painter().vline(column.max.x, column.y_range(), Stroke::new(1.0, Color32::from_white_alpha(14)));
+        ui.painter().vline(column.max.x, column.y_range(), Stroke::new(1.0, crate::app::overlay_ink(14)));
         let before = self.query.clone();
         self.search_line(ui, column, looking);
         if self.moved {
@@ -201,7 +202,7 @@ impl App {
 
     fn search_line(&mut self, ui: &mut egui::Ui, column: Rect, looking: bool) {
         let rect = Rect::from_min_size(column.min + vec2(10.0, 14.0), vec2(LIST - 20.0 - 40.0, 32.0));
-        ui.painter().rect_filled(rect, CornerRadius::same(9), look().panel.lerp_to_gamma(Color32::WHITE, 0.07));
+        ui.painter().rect_filled(rect, CornerRadius::same(9), look().panel.lerp_to_gamma(look().text, 0.07));
         glyph(ui.painter(), Glyph::Find, Rect::from_center_size(pos2(rect.min.x + 17.0, rect.center().y), Vec2::splat(14.0)), look().quiet);
         let id = Id::unique("find");
         let room = if self.query.is_empty() { 8.0 } else { 28.0 };
@@ -230,7 +231,7 @@ impl App {
         answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if codes { "Add codes" } else { "New password" }));
         let over = motion::turn(ui.ctx(), answer.id, answer.hovered() || answer.has_focus(), motion::QUICK);
         let down = motion::turn(ui.ctx(), answer.id.with("down"), answer.is_pointer_button_down_on(), 0.08);
-        ui.painter().rect_filled(spot.shrink(down), CornerRadius::same(9), look().panel.lerp_to_gamma(Color32::WHITE, 0.10 + 0.07 * over));
+        ui.painter().rect_filled(spot.shrink(down), CornerRadius::same(9), look().panel.lerp_to_gamma(look().text, 0.10 + 0.07 * over));
         ring(ui, spot, 9, &answer, look().text);
         look::sign(ui.painter(), Sign::Plus, Rect::from_center_size(spot.center(), Vec2::splat(16.0)), look().text, 0.0);
         if answer.on_hover_text(if codes { "Add codes" } else { "New password" }).clicked() && !self.unsaved() {
@@ -291,7 +292,7 @@ impl App {
         let answer = ui.interact(rect, Id::unique(("listed", row.key())), Sense::click());
         answer.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, format!("{} {}", row.name, row.user)));
         if answer.hovered() && under == 0.0 {
-            ui.painter().rect_filled(rect, CornerRadius::same(10), Color32::from_white_alpha(10));
+            ui.painter().rect_filled(rect, CornerRadius::same(10), crate::app::overlay_ink(10));
         } else if under > 0.0 {
             ui.painter().rect_filled(rect.shrink2(vec2(5.0, 2.5) * (1.0 - under)), CornerRadius::same(10), look::BLUE.gamma_multiply(under));
         }
@@ -329,7 +330,7 @@ impl App {
         let answer = ui.interact(spot, Id::unique(("quiet", name)), Sense::click());
         answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         let over = motion::turn(ui.ctx(), answer.id, answer.hovered() || answer.has_focus(), motion::QUICK);
-        ui.painter().rect_filled(spot, CornerRadius::same(9), Color32::from_white_alpha((over * 12.0) as u8));
+        ui.painter().rect_filled(spot, CornerRadius::same(9), crate::app::overlay_ink((over * 12.0) as u8));
         ring(ui, spot, 9, &answer, look().text);
         let ink = look().quiet.lerp_to_gamma(look().text, over);
         ui.painter().text(pos2(spot.min.x + 11.0, spot.center().y), Align2::LEFT_CENTER, name, medium(12.5), ink);
@@ -611,7 +612,7 @@ impl App {
 fn emblem(ui: &egui::Ui, whole: Rect, which: Glyph, title: &str, about: &str) -> f32 {
     let middle = pos2(whole.center().x, whole.center().y - 96.0);
     let badge = Rect::from_center_size(middle, Vec2::splat(60.0));
-    ui.painter().rect_filled(badge, CornerRadius::same(17), CARD.lerp_to_gamma(Color32::WHITE, 0.05));
+    ui.painter().rect_filled(badge, CornerRadius::same(17), surface_color().lerp_to_gamma(Color32::WHITE, 0.05));
     glyph(ui.painter(), which, badge.shrink(16.0), look().text);
     ui.painter().text(middle + vec2(0.0, 58.0), Align2::CENTER_CENTER, title, bold(18.0), look().text);
     ui.painter().text(middle + vec2(0.0, 82.0), Align2::CENTER_CENTER, about, medium(13.0), look().quiet);

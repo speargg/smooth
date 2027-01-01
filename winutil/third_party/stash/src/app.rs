@@ -1543,6 +1543,15 @@ impl App {
                 }
                 #[cfg(all(windows, not(test)))]
                 Event::Section(id, host) => { platform::dock(host); self.route_stash(id); },
+                #[cfg(all(windows, not(test)))]
+                Event::Back => {
+                    if !self.in_settings {
+                        self.leave();
+                    } else if !self.unsaved() {
+                        if matches!(self.page, Page::Settings) { self.close_settings(); }
+                        else { self.back(); }
+                    }
+                }
                 Event::Settings => {
                     // Only what's open has any to show. Otherwise the popup asks for the password first.
                     if self.lock.is_some() && !self.in_settings {
@@ -1816,6 +1825,12 @@ impl App {
             ctx.request_repaint_after(Duration::from_millis(40));
         } else if (ctx.zoom_factor() - 1.0).abs() > 0.005 {
             ctx.set_zoom_factor(1.0);
+        }
+        let palette = look();
+        let key = egui::Id::unique("Smooth palette");
+        if ctx.data(|d| d.get_temp::<Look>(key)) != Some(palette) {
+            apply_theme(&ctx);
+            ctx.data_mut(|d| d.insert_temp(key, palette));
         }
         notice::drawn(&ctx);
         self.take_input(&ctx);
@@ -2586,8 +2601,12 @@ impl App {
 
 // -------------------------------------------------------------------- pieces
 
-/// Near-black, so the logos bring the colour.
+#[derive(Clone, Copy, PartialEq)]
 struct Look {
+    dark: bool,
+    card: Color32,
+    on_accent: Color32,
+    track: Color32,
     panel: Color32,
     raised: Color32,
     text: Color32,
@@ -2595,16 +2614,29 @@ struct Look {
     accent: Color32,
 }
 
-static LOOK: Look = Look {
+static LOOK: std::sync::RwLock<Look> = std::sync::RwLock::new(Look {
+    dark: true,
+    card: Color32::from_rgb(0x20, 0x23, 0x25),
+    on_accent: Color32::from_rgb(0x16, 0x18, 0x1A),
+    track: Color32::from_rgb(0x46, 0x4B, 0x4F),
     panel: Color32::from_rgb(0x16, 0x18, 0x1A),
     raised: Color32::from_rgb(0x27, 0x2A, 0x2C),
     text: Color32::from_rgb(0xF5, 0xF6, 0xF7),
     quiet: Color32::from_rgb(0x9C, 0xA1, 0xA6),
     accent: Color32::from_rgb(0xF5, 0xF6, 0xF7),
-};
+});
 
-fn look() -> &'static Look {
-    &LOOK
+pub fn set_theme(dark: bool, colors: [[u8; 3]; 8]) {
+    let [panel, card, raised, text, quiet, accent, on_accent, track] = colors.map(|[r,g,b]| Color32::from_rgb(r,g,b));
+    *LOOK.write().unwrap() = Look { dark, panel, card, raised, text, quiet, accent, on_accent, track };
+}
+
+fn look() -> Look {
+    *LOOK.read().unwrap()
+}
+
+fn overlay_ink(alpha: u8) -> Color32 {
+    if look().dark { Color32::from_white_alpha(alpha) } else { Color32::from_black_alpha(alpha) }
 }
 
 #[cfg(not(test))]
@@ -2697,7 +2729,11 @@ fn style(ctx: &egui::Context) {
             egui::FontProvider::font_for(system.get_or_init(egui_system_font_provider::SystemFontProvider::new), request)
         }));
     }
-    ctx.set_theme(egui::Theme::Dark);
+    apply_theme(ctx);
+}
+
+fn apply_theme(ctx: &egui::Context) {
+    ctx.set_theme(if look().dark { egui::Theme::Dark } else { egui::Theme::Light });
     ctx.all_styles_mut(|style| {
         use egui::TextStyle::{Body, Button, Small};
         let look = look();
@@ -2749,7 +2785,7 @@ fn field(ui: &mut egui::Ui, hint: &str, text: &mut String, hidden: bool) -> egui
 
 fn button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let look = look();
-    let label = RichText::new(text).font(bold(14.0)).color(look.panel);
+    let label = RichText::new(text).font(bold(14.0)).color(look.on_accent);
     let answer = ui.add_sized([ui.available_width(), 34.0], egui::Button::new(label).fill(look.accent));
     settings::ring(ui, answer.rect.shrink(2.0), 5, &answer, look.panel);
     answer

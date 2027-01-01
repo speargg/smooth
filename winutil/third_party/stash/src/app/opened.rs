@@ -4,7 +4,7 @@ use super::{
     browse::{Part, SAID},
     look::{BLUE, Sign, sign_button},
     popup::{ROUND, SIDE, coloured, digits, due, ring},
-    settings::CARD,
+    settings::surface_color,
     tiles::over,
     *,
 };
@@ -47,7 +47,7 @@ impl App {
     fn copy_button(&self, ui: &egui::Ui, rect: Rect, id: &str, main: bool, lit: f32, answer: &Response, done: bool) {
         let spot = Rect::from_center_size(pos2(rect.max.x - 10.0 - BUTTON / 2.0, rect.min.y + FIELD / 2.0), Vec2::splat(BUTTON));
         let on = motion::turn(ui.ctx(), Id::unique(("opened copied", id)), done, motion::SMOOTH);
-        let plain = CARD.lerp_to_gamma(Color32::WHITE, 0.07 + 0.05 * lit);
+        let plain = surface_color().lerp_to_gamma(Color32::WHITE, 0.07 + 0.05 * lit);
         let fill = if main { BLUE.lerp_to_gamma(Color32::WHITE, 0.10 * lit).lerp_to_gamma(plain, on) } else { plain };
         let down = motion::turn(ui.ctx(), answer.id.with("down"), answer.is_pointer_button_down_on(), 0.08);
         ui.painter().rect_filled(spot.shrink(down * 1.2), CornerRadius::same(9), fill);
@@ -133,7 +133,7 @@ impl App {
         }
         let whole = Rect::from_min_size(pos2(left, card.max.y + GAP), vec2(wide, fields as f32 * FIELD + more));
         if fields > 0 {
-            ui.painter().rect_filled(whole, CornerRadius::same(ROUND), CARD);
+            ui.painter().rect_filled(whole, CornerRadius::same(ROUND), surface_color());
         }
         let label = |ui: &egui::Ui, rect: Rect, text: &str| {
             ui.painter().text(rect.min + vec2(PAD, 19.0), Align2::LEFT_CENTER, text, medium(12.0), look().quiet);
@@ -208,7 +208,7 @@ impl App {
         let mut at = 0;
         if let Some(page) = site {
             let rect = take(LINE);
-            ui.painter().rect_filled(rect, corners(at, lines), CARD);
+            ui.painter().rect_filled(rect, corners(at, lines), surface_color());
             let (answer, lit) = part(ui, rect, "Open site", corners(at, lines));
             let middle = rect.center().y;
             ui.painter().text(pos2(left + PAD, middle), Align2::LEFT_CENTER, "Website", medium(13.0), look().quiet);
@@ -229,7 +229,7 @@ impl App {
         }
         if let Some(groups) = groups {
             let rect = take(LINE);
-            ui.painter().rect_filled(rect, corners(at, lines), CARD);
+            ui.painter().rect_filled(rect, corners(at, lines), surface_color());
             if at > 0 {
                 rule(ui, rect);
             }

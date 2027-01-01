@@ -105,10 +105,10 @@ impl App {
         painter.multiply_opacity(come);
         let colour = tone(group.rgb());
         if offered {
-            painter.rect_filled(spot, CornerRadius::same(15), CARD.gamma_multiply(0.55).lerp_to_gamma(colour, 0.05 + 0.07 * over));
+            painter.rect_filled(spot, CornerRadius::same(15), surface_color().gamma_multiply(0.55).lerp_to_gamma(colour, 0.05 + 0.07 * over));
             look::dashed(&painter, spot, 15.0, look().quiet.gamma_multiply(0.40).lerp_to_gamma(colour, 0.25 + 0.5 * over));
         } else {
-            painter.rect_filled(spot, CornerRadius::same(15), CARD.lerp_to_gamma(colour, 0.15 + 0.06 * over));
+            painter.rect_filled(spot, CornerRadius::same(15), surface_color().lerp_to_gamma(colour, 0.15 + 0.06 * over));
         }
         ring(ui, spot, 15, &answer, look().text);
         let badge = spot.min + vec2(28.0, 27.0);
@@ -267,7 +267,7 @@ impl App {
                 colour = colour.lerp_to_gamma(tone(*other), part);
             }
         }
-        ui.painter().rect_filled(rect, CornerRadius::same(16), CARD.lerp_to_gamma(colour, 0.17));
+        ui.painter().rect_filled(rect, CornerRadius::same(16), surface_color().lerp_to_gamma(colour, 0.17));
         let badge = pos2(rect.min.x + 42.0, rect.center().y);
         ui.painter().circle_filled(badge, 23.0, colour.lerp_to_gamma(Color32::BLACK, 0.12));
         glyph(ui.painter(), Glyph::Folder, Rect::from_center_size(badge, Vec2::splat(24.0)), Color32::WHITE);
@@ -324,7 +324,7 @@ impl App {
             let there = motion::turn(ui.ctx(), answer.id.with("on"), on, motion::QUICK);
             let over = lit(ui, &answer);
             let spot = spot.shrink(pushed(ui, &answer));
-            ui.painter().rect_filled(spot, CornerRadius::same(12), CARD.lerp_to_gamma(Color32::WHITE, 0.045 * over).lerp_to_gamma(colour, 0.13 * there));
+            ui.painter().rect_filled(spot, CornerRadius::same(12), surface_color().lerp_to_gamma(Color32::WHITE, 0.045 * over).lerp_to_gamma(colour, 0.13 * there));
             ring(ui, spot, 12, &answer, look().text);
             let picture = row.icon.and_then(|icon| self.picture(ui.ctx(), icon));
             logo(ui.painter(), Rect::from_center_size(pos2(spot.min.x + 27.0, spot.center().y), Vec2::splat(26.0)), picture.as_ref(), &row.name);
