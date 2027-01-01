@@ -107,30 +107,57 @@ pub struct Snapshot {
     pub files: Vec<Vec<u8>>,
 }
 
-pub fn fetch(folder: PathBuf, old: Option<Link>, interactive: bool) -> Result<Snapshot, String> {
+fn token_body(link: &Link, grant: &str) -> String {
+    let mut body = format!("client_id={}&{grant}", encode(&link.client));
+    if !link.secret.is_empty() {
+        body.push_str("&client_secret=");
+        body.push_str(&encode(&link.secret));
+    }
+    body
+}
+
+#[test]
+fn smooth_google_token_forms() {
+    let mut link = Link { client: DESKTOP.into(), ..Link::default() };
+    let grant = "grant_type=authorization_code&code=fake&code_verifier=test";
+    let body = token_body(&link, grant);
+    assert_eq!(body, format!("client_id={DESKTOP}&{grant}"));
+    link.secret = "a+b".into();
+    assert!(token_body(&link, "grant_type=refresh_token").ends_with("&client_secret=a%2Bb"));
+}
+
+pub fn fetch(folder: PathBuf, old: Option<Link>, interactive: bool, choose: bool) -> Result<Snapshot, String> {
     let mut link = if let Some(link) = old { link } else {
         let mut file = folder.join("google-desktop.json");
-        if !file.is_file() {
+        if choose {
             file = rfd::FileDialog::new()
                 .set_title("Select the SpeaR Stash Desktop OAuth JSON from Google Cloud")
                 .add_filter("Google Desktop client", &["json"])
                 .pick_file().ok_or("Desktop configuration cancelled.")?;
         }
-        if std::fs::metadata(&file).map_err(|_| "Cannot read client JSON.")?.len() > 65536 {
-            return Err("Select a Google Desktop client JSON.".into());
+        if !choose && !file.is_file() {
+            Link { client: DESKTOP.into(), ..Link::default() }
+        } else {
+            if std::fs::metadata(&file).map_err(|_| "Cannot read client JSON.")?.len() > 65536 {
+                return Err("Select a Google Desktop client JSON.".into());
+            }
+            let raw = Zeroizing::new(std::fs::read(&file).map_err(|_| "Cannot read client JSON.")?);
+            let config = json(&raw).map_err(|_| "Invalid Google client JSON.")?;
+            let installed = &config["installed"];
+            if installed["client_id"].as_str() != Some(DESKTOP) {
+                return Err("Select the Smooth Desktop client from SpeaR (spear-c418c).".into());
+            }
+            Link { client: DESKTOP.into(), secret: member(installed, "client_secret").map_err(|_| "Missing Desktop client secret.")?.into(), ..Link::default() }
         }
-        let raw = Zeroizing::new(std::fs::read(&file).map_err(|_| "Cannot read client JSON.")?);
-        let config = json(&raw).map_err(|_| "Invalid Google client JSON.")?;
-        let installed = &config["installed"];
-        if installed["client_id"].as_str() != Some(DESKTOP) {
-            return Err("Select the Smooth Desktop client from SpeaR (spear-c418c).".into());
-        }
-        Link { client: DESKTOP.into(), secret: member(installed, "client_secret").map_err(|_| "Missing Desktop client secret.")?.into(), ..Link::default() }
     };
     if link.client != DESKTOP { return Err("Disconnect and select the SpeaR Stash Desktop client.".into()); }
     let grant = if interactive { login(&link.client)? } else { format!("grant_type=refresh_token&refresh_token={}", encode(&link.refresh)) };
-    let body = format!("client_id={}&client_secret={}&{grant}", encode(&link.client), encode(&link.secret));
-    let auth = json(&http("oauth2.googleapis.com", "POST", "/token", "", "application/x-www-form-urlencoded", body.as_bytes())?)?;
+    let body = Zeroizing::new(token_body(&link, &grant));
+    let response = http("oauth2.googleapis.com", "POST", "/token", "", "application/x-www-form-urlencoded", body.as_bytes())
+        .map_err(|why| if why == AUTH && link.secret.is_empty() {
+            "Google rejected the token request. Retry or use Desktop JSON if the client requires it.".to_string()
+        } else { why })?;
+    let auth = json(&response)?;
     let token = Zeroizing::new(member(&auth, "access_token")?.to_owned());
     if let Some(refresh) = auth["refresh_token"].as_str() { link.refresh = refresh.to_owned(); }
     if link.refresh.is_empty() { return Err(AUTH.into()); }

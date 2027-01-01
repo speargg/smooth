@@ -79,11 +79,11 @@ impl App {
         });
     }
 
-    fn read_cloud(&mut self, interactive: bool) {
+    fn read_cloud(&mut self, interactive: bool, choose: bool) {
         let folder = self.folder.clone();
         let link = self.cloud.connected.as_ref().map(|value| value.link.clone());
         self.cloud.due = false;
-        self.cloud_work(move || net::fetch(folder, link, interactive).map(Message::Read));
+        self.cloud_work(move || net::fetch(folder, link, interactive, choose).map(Message::Read));
     }
 
     fn success(&mut self) -> Result<(), String> {
@@ -159,7 +159,7 @@ impl App {
                     && let Err(e) = self.apply_cloud(snapshot, book) { self.cloud.status = e; }
             }
         } else if self.cloud.due || self.cloud.attempt.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
-            self.read_cloud(false);
+            self.read_cloud(false, false);
         }
     }
 
@@ -181,15 +181,14 @@ impl App {
             if linked && card(ui, |ui| entry(ui, "Sync now", "Check for changes", End::Button("Retry")).clicked) {
                 self.cloud.due = true;
             }
-            let needs_config = !linked && !self.folder.join("google-desktop.json").is_file();
-            if needs_config {
-                remark(ui, "First setup requires the Smooth Desktop OAuth client JSON. Select it once, then sign in with Google. No Drive folder is required.");
-            }
             let title = if linked { "Reconnect Google account" } else { "Continue with Google" };
-            let action = if needs_config { "Choose JSON" } else { "Sign in" };
-            if card(ui, |ui| entry(ui, title, "Only Stash app data", End::Button(action)).clicked) {
+            if card(ui, |ui| entry(ui, title, "Encrypted Stash data on Google Drive", End::Button("Sign in")).clicked) {
                 self.cloud.pending = None;
-                self.read_cloud(true);
+                self.read_cloud(true, false);
+            }
+            if !linked && self.cloud.pending.is_none() && !self.cloud.status.is_empty()
+                && card(ui, |ui| entry(ui, "Desktop OAuth configuration", "For clients that require it", End::Button("Choose JSON")).clicked) {
+                self.read_cloud(true, true);
             }
             if !linked && let Some(s) = &self.cloud.pending {
                 let summary = format!("{} · {} encrypted snapshots", s.link.email, s.files.len());
@@ -201,6 +200,7 @@ impl App {
                     && let Err(e) = self.confirm_cloud() { self.cloud.status = e; }
             }
         }
+        if busy { ui.ctx().request_repaint_after(Duration::from_millis(250)); }
         remark(ui, &self.cloud.status);
         if !busy && (linked || self.cloud.blocked) && card(ui, |ui| entry(ui, "Disconnect", "Keep both vaults and lock", End::Button("Disconnect")).clicked) {
             match std::fs::remove_file(self.folder.join(FILE)) {

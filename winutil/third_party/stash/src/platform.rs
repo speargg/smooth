@@ -253,6 +253,7 @@ mod windows {
     const ROOM: f32 = 0.0;
 
     /// Where the popup belongs: the middle of its icon, and the y its nearest edge keeps.
+    static FROM_SMOOTH: AtomicBool = AtomicBool::new(false);
     static ANCHOR: Mutex<Option<(i32, i32)>> = Mutex::new(None);
     static HIDDEN_AT: AtomicU64 = AtomicU64::new(0);
     /// Whether the shortcut looks at what's in front first.
@@ -283,6 +284,35 @@ mod windows {
         }
     }
 
+    // Popup actions (add, edit, groups) need the same content slot as a tile
+    // selected in WinUtil. Only accept windows belonging to that Smooth host.
+    pub fn request_slot() -> bool {
+        if docked() { return true; }
+        unsafe {
+            let host = FindWindowW(wide("SmoothShellHost").as_ptr(), ptr::null());
+            if host.is_null() { return true; } // Standalone Stash.
+            let mut pid = 0;
+            GetWindowThreadProcessId(host, &mut pid);
+            if pid == 0 || !smooth_settings() { return false; }
+            let class = wide("SmoothShell");
+            for _ in 0..80 {
+                let mut next = ptr::null_mut();
+                loop {
+                    next = FindWindowExW(ptr::null_mut(), next, class.as_ptr(), ptr::null());
+                    if next.is_null() { break; }
+                    let mut owner = 0;
+                    GetWindowThreadProcessId(next, &mut owner);
+                    if owner == pid && slot_for(next).is_some() {
+                        dock(next as isize);
+                        return true;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(15));
+            }
+        }
+        false
+    }
+
     pub fn smooth_host() -> isize {
         std::env::args().nth(3).and_then(|v| v.parse().ok()).unwrap_or_default()
     }
@@ -294,7 +324,10 @@ mod windows {
     pub fn docked() -> bool { SLOT.load(Relaxed) != 0 }
 
     fn slot() -> Option<(i32, i32, i32, i32)> {
-        let host = SLOT.load(Relaxed) as HWND;
+        slot_for(SLOT.load(Relaxed) as HWND)
+    }
+
+    fn slot_for(host: HWND) -> Option<(i32, i32, i32, i32)> {
         if host.is_null() { return None; }
         let pair = |name| {
             let raw = unsafe { GetPropW(host, wide(name).as_ptr()) } as u64;
@@ -552,9 +585,17 @@ mod windows {
     }
 
     /// How high the popup can be there without covering the bar.
+    fn popup_aim(screen: &Screen) -> taskbar::Aim {
+        let point = anchor();
+        if FROM_SMOOTH.load(Relaxed) && let Some((x,y)) = point {
+            return screen.smooth_aim(x,y);
+        }
+        screen.aim(None, point)
+    }
+
     pub fn free() -> Option<i32> {
         let screen = here();
-        Some(screen.free(&screen.aim(None, anchor()))).filter(|free| *free > 0)
+        Some(screen.free(&popup_aim(&screen))).filter(|free| *free > 0)
     }
 
     /// The popup is on its way: since when, and since when it has the size of what's on it now. The app gives it that as soon as it draws,
@@ -846,7 +887,7 @@ mod windows {
                     Some(at) => under(at, (w, h)),
                     None => {
                         let screen = here();
-                        screen.put(&screen.aim(None, anchor()), (w, h))
+                        screen.put(&popup_aim(&screen), (w, h))
                     }
                 }};
                 if size.is_none() || (now.left, now.top, now.right - now.left, now.bottom - now.top) != (x, y, w, h) {
@@ -981,10 +1022,12 @@ mod windows {
     }
 
     pub fn smooth_anchor(x: i32, y: i32) {
-        set_anchor(Some(Screen::at(x, y, ROOM).icon_at(x, y)));
+        set_anchor(Some((x,y)));
+        FROM_SMOOTH.store(true, Relaxed);
     }
 
     fn beside_pointer() {
+        FROM_SMOOTH.store(false, Relaxed);
         unsafe {
             let mut at = POINT { x: 0, y: 0 };
             if GetCursorPos(&mut at) != 0 {
@@ -1038,8 +1081,38 @@ mod windows {
         (shell.tell)(Event::Tick);
     }
 
+    // Ask only a previous Smooth-managed image to exit. Its normal Quit
+    // handler refuses when doing so would lose unsaved work.
+    fn older_smooth_copy() -> bool {
+        let Ok(current) = std::env::current_exe() else { return false };
+        let Some(root) = current.parent().and_then(Path::parent) else { return false };
+        if !root.ends_with("Tools/Stash") { return false; }
+        unsafe {
+            let other = FindWindowW(tray_class().as_ptr(), ptr::null());
+            if other.is_null() { return false; }
+            let mut pid = 0;
+            GetWindowThreadProcessId(other, &mut pid);
+            let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if process.is_null() { return false; }
+            let mut buf = vec![0u16; 32768];
+            let mut size = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(process, 0, buf.as_mut_ptr(), &mut size);
+            CloseHandle(process);
+            if ok == 0 { return false; }
+            let old = PathBuf::from(String::from_utf16_lossy(&buf[..size as usize]));
+            old != current && old.file_name() == current.file_name()
+                && old.parent().and_then(Path::parent) == Some(root)
+                && old.parent().and_then(Path::file_name).and_then(|s| s.to_str())
+                    .is_some_and(|s| s.len() == 64 && s.bytes().all(|v| v.is_ascii_hexdigit()))
+        }
+    }
+
     /// False if the app is already running, in which case its popup has been opened, unless this was a quiet start.
     pub fn first_instance(quietly: bool) -> bool {
+        if smooth_click().is_some() && older_smooth_copy() && !quit_running() {
+            alert("Save pending Stash edits and quit the previous Stash before opening the updated vault.");
+            return false;
+        }
         QUIET.store(quietly, Relaxed);
         unsafe {
             // The other copy may only just have been started and have no window yet, or be stopping and have none any more.

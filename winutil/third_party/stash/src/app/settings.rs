@@ -113,6 +113,11 @@ impl Stage {
 
 impl App {
     pub fn open_settings(&mut self, section: Section) {
+        #[cfg(all(windows, not(test)))]
+        if !platform::request_slot() {
+            self.warn("Open WinUtil → Stash and try again.");
+            return;
+        }
         self.section = section;
         self.in_settings = true;
         self.sheet = None;

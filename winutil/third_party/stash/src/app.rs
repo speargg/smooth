@@ -2154,6 +2154,7 @@ impl App {
                 self.complain(why);
             }
             self.start_with_windows();
+            if let Some(section) = self.destination.take() { self.open_settings(section); }
         }
         if !self.moved && item(ui, "I have a backup", None) {
             self.choose_backup();
@@ -2202,6 +2203,7 @@ impl App {
                 self.backup = None;
                 self.go(Page::List);
                 self.start_with_windows();
+                if let Some(section) = self.destination.take() { self.open_settings(section); }
             }
         }
     }

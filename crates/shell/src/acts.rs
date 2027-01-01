@@ -142,9 +142,17 @@ impl App {
                 } else {
                     let screen = self.screen(at.monitor);
                     let host = if section != 0 { screen.map_or(0, |s| s.input) } else { 0 };
-                    let at = screen
-                        .filter(|_| section == 0 && at.from.w > 0.)
-                        .map_or_else(|| self.pointer(), |s| (s.m.x + (at.from.cx() * s.scale).round() as i32, s.m.y + (at.from.cy() * s.scale).round() as i32));
+                    let at = screen.map_or_else(
+                        || self.pointer(),
+                        |s| {
+                            let bar = s.surface(Slot::Bar(Island::WinUtil));
+                            let pin = bar.and_then(|b| b.page.out.spots.iter().find(|p| matches!(p.act, Act::Vault(0))).map(|p| p.r.offset(b.rect.x, b.rect.y)));
+                            let r = pin.or_else(|| s.island(Island::WinUtil)).unwrap_or_else(|| s.anchor(&self.st));
+                            let edge = bar.map_or(r, |b| b.rect);
+                            let y = if edge.cy() * s.scale < s.m.h as f32 * 0.5 { edge.bottom() } else { edge.y };
+                            (s.m.x + (r.cx() * s.scale).round() as i32, s.m.y + (y * s.scale).round() as i32)
+                        },
+                    );
                     if host == 0 {
                         self.close(true);
                     }

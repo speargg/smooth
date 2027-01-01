@@ -174,6 +174,12 @@ impl Screen {
         (x, self.bar(y).0)
     }
 
+    // Smooth supplies the inner edge of its own floating bar in desktop pixels.
+    pub fn smooth_aim(&self, x: i32, y: i32) -> Aim {
+        let hangs = y < (self.whole.top + self.whole.bottom) / 2;
+        Aim { x, middle: true, edge: if hangs { y.saturating_add(self.gap) } else { y.saturating_sub(self.gap) }, hangs }
+    }
+
     /// At the mouse, if that's where it opens this time. Otherwise at the bar, right over the middle of its icon.
     pub fn aim(&self, mouse: Option<(i32, i32)>, icon: Option<(i32, i32)>) -> Aim {
         if let Some((x, y)) = mouse {
@@ -359,6 +365,14 @@ mod tests {
     }
 
     /// The popup itself, without its shadow: left, top, right, bottom.
+    #[test]
+    fn smooth_pin_follows_floating_bar() {
+        let s = screen(true, [0, 0, 0, 0]);
+        for (y, expected) in [(1320, 1320-8-300+28), (120, 120+8-28)] {
+            assert_eq!(s.put(&s.smooth_aim(820, y), (400, 300)), (620, expected));
+        }
+    }
+
     fn seen(screen: &Screen, icon: Option<(i32, i32)>) -> [i32; 4] {
         let (x, y) = screen.put(&screen.aim(None, icon), SIZE);
         [x + 28, y + 28, x + SIZE.0 - 28, y + SIZE.1 - 28]

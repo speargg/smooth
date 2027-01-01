@@ -652,9 +652,9 @@ pub fn reset(p: Page) -> (&'static str, Vec<&'static str>) {
 /// generated codes stay in the protected renderer, including on this page.
 fn vault_page(l: &mut List) {
     let sections = [
-        (2, g::CLOCK, "2FA", "Codes and accounts"),
+        (5, g::REFRESH, "Google Drive", "Sign in and sync"),
         (1, g::KEY, "Passwords", "Logins and generator"),
-        (5, g::REFRESH, "Synchronization", "Google Drive"),
+        (2, g::CLOCK, "2FA", "Codes and accounts"),
         (4, g::SHIELD, "Security", "Unlock session and clipboard"),
         (3, g::FOLDER, "Groups", "Organize entries"),
         (6, g::DOWNLOAD, "Backups", "Encrypted copies and recovery"),
@@ -1813,6 +1813,7 @@ mod tests {
             fill(ui, ui.p.area(), false, Page::WinUtil(19));
         });
         let mut ids: Vec<_> = view.spots.iter().filter_map(|b| if let Act::Vault(id) = b.act { Some(id) } else { None }).collect();
+        assert!(view.spots.iter().any(|b| b.label == "Google Drive" && matches!(b.act, Act::Vault(5))));
         ids.sort_unstable();
         assert_eq!(ids, (0..10).collect::<Vec<_>>());
         assert!(view.spots.iter().any(|b| b.label == tr("Pin to the bar")));

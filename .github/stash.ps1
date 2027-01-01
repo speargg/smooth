@@ -13,3 +13,10 @@ $results
 if ($LASTEXITCODE -or !($results -match 'test result: ok\. ([5-9]|[1-9]\d+) passed; 0 failed')) {
     throw 'Missing or failed Stash session tests'
 }
+foreach ($case in 'smooth_pin_follows_floating_bar','smooth_google_token_forms') {
+    $result = & ./verified/session-tests.exe $case | Out-String
+    $result
+    if ($LASTEXITCODE -or !($result -match 'test result: ok\. 1 passed; 0 failed')) {
+        throw "Missing or failed Stash integration test: $case"
+    }
+}
