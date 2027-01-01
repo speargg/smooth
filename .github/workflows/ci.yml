@@ -27,6 +27,37 @@ env:
   RUSTFLAGS: -Dwarnings -Ctarget-feature=+crt-static
 
 jobs:
+  sessions:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update && rustup default stable
+      - name: Find matching session tests from trusted main CI
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_REUSE: ${{ !inputs.cold && github.event_name != 'pull_request' }}
+        run: python .github/artifacts.py sessions
+      - uses: actions/cache@v4
+        if: steps.lookup.outputs.hit != 'true'
+        with:
+          path: ~/.cargo/registry/cache
+          key: crates-v1-windows-x64-${{ hashFiles('Cargo.lock', 'winutil/third_party/stash/Cargo.lock') }}-${{ github.job }}
+          restore-keys: |
+            crates-v1-windows-x64-
+      - name: Build on miss and always run session tests
+        env:
+          STASH_HIT: ${{ steps.lookup.outputs.hit }}
+        run: ./.github/stash.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.lookup.outputs.name }}
+          path: verified/session-tests.exe
+          if-no-files-found: error
+          overwrite: true
+
   stash:
     runs-on: windows-latest
     steps:
@@ -47,25 +78,25 @@ jobs:
           key: crates-v1-windows-x64-${{ hashFiles('Cargo.lock', 'winutil/third_party/stash/Cargo.lock') }}-${{ github.job }}
           restore-keys: |
             crates-v1-windows-x64-
-      - name: Build on miss and always run session tests
-        id: vault
-        env:
-          STASH_HIT: ${{ steps.lookup.outputs.hit }}
-        run: ./.github/stash.ps1
+      - name: Build production Stash on miss
+        if: steps.lookup.outputs.hit != 'true'
+        run: |
+          cargo build --release --locked --manifest-path winutil/third_party/stash/Cargo.toml --target-dir target/stash-build --bin stash
+          if ($LASTEXITCODE) { throw 'Stash build failed' }
+          New-Item -ItemType Directory verified | Out-Null
+          Copy-Item target/stash-build/release/stash.exe verified/
+      - id: vault
+        run: |
+          "sha256=$((Get-FileHash verified/stash.exe).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.lookup.outputs.name }}
-          path: verified/*.exe
-          if-no-files-found: error
-          overwrite: true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: embedded-stash
           path: verified/stash.exe
           if-no-files-found: error
           overwrite: true
     outputs:
       digest: ${{ steps.vault.outputs.sha256 }}
+      artifact: ${{ steps.lookup.outputs.name }}
 
   lint:
     needs: stash
@@ -79,7 +110,7 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: actions/download-artifact@v4
         with:
-          name: embedded-stash
+          name: ${{ needs.stash.outputs.artifact }}
           path: verified
       - uses: actions/cache@v4
         with:
@@ -108,7 +139,7 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: actions/download-artifact@v4
         with:
-          name: embedded-stash
+          name: ${{ needs.stash.outputs.artifact }}
           path: verified
       - uses: actions/cache@v4
         with:
@@ -148,7 +179,7 @@ jobs:
       - run: rustup update stable --no-self-update && rustup default stable
       - uses: actions/download-artifact@v4
         with:
-          name: embedded-stash
+          name: ${{ needs.stash.outputs.artifact }}
           path: verified
       - uses: actions/cache@v4
         with:

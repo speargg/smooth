@@ -73,8 +73,10 @@ def restore(name, files, exact):
 
 
 if __name__ == "__main__":
-    release = sys.argv[1] == "smooth"
-    name = "smooth-x64" if release else stash_name()
-    files = ["smooth.exe"] if release else ["stash.exe", "session-tests.exe"]
-    hit = restore(name, files, release) if os.getenv("ALLOW_REUSE") == "true" else False
+    kind = sys.argv[1]
+    filename = {"smooth": "smooth.exe", "stash": "stash.exe", "sessions": "session-tests.exe"}[kind]
+    name = "smooth-x64" if kind == "smooth" else stash_name()
+    if kind == "sessions":
+        name = "sessions-" + name
+    hit = restore(name, [filename], kind == "smooth") if os.getenv("ALLOW_REUSE") == "true" else False
     outputs(name=name, hit=str(hit).lower())
