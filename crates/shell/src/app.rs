@@ -3878,6 +3878,7 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        smooth_vault::shutdown();
         winutil::stop();
         self.end_peek();
         wins::let_banner();

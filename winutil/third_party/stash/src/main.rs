@@ -1,4 +1,4 @@
-#![windows_subsystem = "windows"]
+
 
 #[cfg_attr(not(windows), allow(dead_code))]
 mod fill;
@@ -32,7 +32,48 @@ use stash::NAME;
 #[global_allocator]
 static MEMORY: wiping::Wiping = wiping::Wiping(std::alloc::System);
 
-fn main() -> Result<(), String> {
+#[cfg(windows)]
+static INITIAL: std::sync::OnceLock<((i32, i32), u8, isize)> = std::sync::OnceLock::new();
+
+pub fn integrated() -> bool {
+    #[cfg(windows)]
+    { INITIAL.get().is_some() }
+    #[cfg(not(windows))]
+    { false }
+}
+
+#[cfg(windows)]
+pub fn retire(root: &std::path::Path) -> bool {
+    !platform::older_smooth_copy(root) || platform::quit_running()
+}
+
+#[cfg(windows)]
+pub fn shutdown() {
+    if integrated() {
+        platform::forget_at_last();
+    }
+}
+
+#[cfg(windows)]
+pub fn fill_helper() -> ! {
+    platform::harden();
+    std::process::exit(boxes::obey())
+}
+
+// Called on a Smooth worker thread. Start one renderer for the shell lifetime.
+// Later requests only carry screen coordinates or a WinUtil content handle.
+#[cfg(windows)]
+pub fn open(point: (i32, i32), section: u8, host: isize) -> Result<(), String> {
+    if section > 9 || (section != 0 && host == 0) {
+        return Err("Missing WinUtil page".into());
+    }
+    if INITIAL.set((point, section, host)).is_err() {
+        return platform::show_integrated(point, section, host);
+    }
+    run_vault(false)
+}
+
+pub fn main() -> Result<(), String> {
     platform::harden();
     #[cfg(windows)]
     if std::env::args().any(|arg| arg == boxes::FILL) {
@@ -42,12 +83,17 @@ fn main() -> Result<(), String> {
         std::process::exit(i32::from(!platform::quit_running()));
     }
     let quietly = std::env::args().any(|arg| arg == "--minimized") || stash::store::came_along();
+    run_vault(quietly)
+}
+
+fn run_vault(quietly: bool) -> Result<(), String> {
+    if integrated() { platform::harden(); } // Apply the same vault protections inside Smooth.
     if !platform::first_instance(quietly) {
         return Ok(());
     }
-    platform::follow_move();
+    if !integrated() { platform::follow_move(); }
     // The only copy of someone's passwords doesn't go along when a Store app is removed.
-    stash::store::keep_folder(&platform::data_folder());
+    if !integrated() { stash::store::keep_folder(&platform::data_folder()); }
     let look = egui::ViewportBuilder::default()
         .with_title(NAME)
         .with_app_id(NAME.to_lowercase())

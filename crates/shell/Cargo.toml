@@ -12,6 +12,7 @@ name = "smooth"
 path = "src/main.rs"
 
 [dependencies]
+smooth-vault = { path = "../../winutil/vault" }
 smooth-core.workspace = true
 smooth-motion.workspace = true
 smooth-compose.workspace = true
@@ -22,7 +23,6 @@ windows-core.workspace = true
 windows-numerics.workspace = true
 
 [build-dependencies]
-sha2 = "0.10"
 winresource = "0.1"
 
 [dependencies.winutil]

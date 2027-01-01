@@ -109,7 +109,7 @@ impl Shortcut {
 
 /// `STORE_DIR` overrides the folder, for a portable copy or for testing.
 pub fn data_folder() -> PathBuf {
-    if let Some(folder) = std::env::var_os("STORE_DIR") {
+    if !crate::integrated() && let Some(folder) = std::env::var_os("STORE_DIR") {
         return folder.into();
     }
     let home = |name, below: &str| std::env::var_os(name).map(|home| PathBuf::from(home).join(below));
@@ -290,7 +290,7 @@ mod windows {
         if docked() { return true; }
         unsafe {
             let host = FindWindowW(wide("SmoothShellHost").as_ptr(), ptr::null());
-            if host.is_null() { return true; } // Standalone Stash.
+            if host.is_null() { return !crate::integrated(); }
             let mut pid = 0;
             GetWindowThreadProcessId(host, &mut pid);
             if pid == 0 || !smooth_settings() { return false; }
@@ -314,6 +314,7 @@ mod windows {
     }
 
     pub fn smooth_host() -> isize {
+        if let Some(&(_, _, host)) = crate::INITIAL.get() { return host; }
         std::env::args().nth(3).and_then(|v| v.parse().ok()).unwrap_or_default()
     }
 
@@ -402,8 +403,8 @@ mod windows {
         }
         let usual = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            usual(info);
             wipe_after_crash();
+            usual(info);
         }));
     }
 
@@ -1012,10 +1013,12 @@ mod windows {
 
     /// The popup goes above the pointer, or below it for a bar along the top.
     pub fn smooth_section() -> u8 {
+        if let Some(&(_, section, _)) = crate::INITIAL.get() { return section; }
         std::env::args().nth(2).and_then(|v| v.parse().ok()).filter(|v| (1..=9).contains(v)).unwrap_or(0)
     }
 
     pub fn smooth_click() -> Option<(i32, i32)> {
+        if let Some(&(point, _, _)) = crate::INITIAL.get() { return Some(point); }
         let arg = std::env::args().nth(1)?;
         let (x, y) = arg.strip_prefix("--smooth=")?.split_once(',')?;
         Some((x.parse().ok()?, y.parse().ok()?))
@@ -1083,9 +1086,7 @@ mod windows {
 
     // Ask only a previous Smooth-managed image to exit. Its normal Quit
     // handler refuses when doing so would lose unsaved work.
-    fn older_smooth_copy() -> bool {
-        let Ok(current) = std::env::current_exe() else { return false };
-        let Some(root) = current.parent().and_then(Path::parent) else { return false };
+    pub fn older_smooth_copy(root: &Path) -> bool {
         if !root.ends_with("Tools/Stash") { return false; }
         unsafe {
             let other = FindWindowW(tray_class().as_ptr(), ptr::null());
@@ -1100,19 +1101,30 @@ mod windows {
             CloseHandle(process);
             if ok == 0 { return false; }
             let old = PathBuf::from(String::from_utf16_lossy(&buf[..size as usize]));
-            old != current && old.file_name() == current.file_name()
+            old.file_name().is_some_and(|s| s == "Stash.exe")
                 && old.parent().and_then(Path::parent) == Some(root)
                 && old.parent().and_then(Path::file_name).and_then(|s| s.to_str())
                     .is_some_and(|s| s.len() == 64 && s.bytes().all(|v| v.is_ascii_hexdigit()))
         }
     }
 
+    pub fn show_integrated((x,y): (i32,i32), section: u8, host: isize) -> Result<(),String> {
+        for _ in 0..100 {
+            let hwnd = tray_window();
+            if !hwnd.is_null() {
+                let place = if section == 0 { (((x as u32 as u64) << 32) | y as u32 as u64) as isize } else { host };
+                if unsafe { PostMessageW(hwnd, OPEN, 1 + usize::from(section), place) } != 0 {
+                    return Ok(());
+                }
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Err("Vault renderer unavailable".into())
+    }
+
     /// False if the app is already running, in which case its popup has been opened, unless this was a quiet start.
     pub fn first_instance(quietly: bool) -> bool {
-        if smooth_click().is_some() && older_smooth_copy() && !quit_running() {
-            alert("Save pending Stash edits and quit the previous Stash before opening the updated vault.");
-            return false;
-        }
         QUIET.store(quietly, Relaxed);
         unsafe {
             // The other copy may only just have been started and have no window yet, or be stopping and have none any more.
@@ -1128,6 +1140,10 @@ mod windows {
                 // Otherwise it would go on existing after the other copy is gone.
                 if !ours.is_null() {
                     CloseHandle(ours);
+                }
+                if crate::integrated() {
+                    alert("Close the previous Stash after saving pending changes, then restart Smooth.");
+                    return false;
                 }
                 if quietly {
                     break;

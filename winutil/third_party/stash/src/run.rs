@@ -144,7 +144,6 @@ struct Runner {
 /// Runs the app until it closes. `Err` if it can't have a window.
 pub fn window_of(look: ViewportBuilder, make: impl FnOnce(&eframe::CreationContext<'_>) -> Box<dyn eframe::App> + 'static) -> Result<(), String> {
     let mut it = EventLoop::<Event>::with_user_event();
-    #[cfg(test)]
     egui_winit::winit::platform::windows::EventLoopBuilderExtWindows::with_any_thread(&mut it, true);
     let it = it.build().map_err(|e| e.to_string())?;
     let _ = LOOP.set(it.create_proxy());

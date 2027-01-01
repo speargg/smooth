@@ -8,7 +8,7 @@
 
 ## Publishing a requested release
 
-1. Push the complete release commit to `origin/main` and record its SHA. For the fastest release, wait for the **ci** push run on that SHA to succeed. Check all five jobs (`stash`, `sessions`, `lint`, `check`, `release`). The CI job named `release` uploads `smooth-x64` and runs smoke checks. It does not publish a GitHub Release.
+1. Push the complete release commit to `origin/main` and record its SHA. For the fastest release, wait for the **ci** push run on that SHA to succeed. Check all four jobs (`sessions`, `lint`, `check`, `release`). The `smooth-vault` library runs in the Smooth process. Keep the Windows vault tests separate from the shipped executable. Do not reintroduce a Stash executable, startup entry, or second settings sidebar. The CI job named `release` uploads `smooth-x64` and runs smoke checks. It does not publish a GitHub Release.
 2. Tag that exact SHA with `git tag vX.Y.Z <release-sha>` and push only that tag with `git push origin refs/tags/vX.Y.Z`. If the release needs another change, repeat step 1 with the updated commit before tagging.
 3. Monitor `.github/workflows/release.yml` through `publish` and verify the published assets as described above. The tag workflow can wait for an in-progress main run. It verifies and reuses `smooth-x64` from a successful push to main for the exact tagged SHA. A skipped `rebuild` is expected on reuse. A missing or expired artifact triggers full CI. Investigate any integrity failure before retrying.
 

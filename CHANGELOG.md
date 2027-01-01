@@ -5,6 +5,8 @@ those who use Smooth: what they will notice, in plain words.
 
 ## 0.11.3
 
+- Stash now runs inside Smooth. Smooth removes verified copies of the old bundled Stash.exe and its separate startup entry. Saved passwords, settings and backups stay in place.
+
 - Open WinUtil → Stash → Google Drive and choose Continue with Google. The browser opens without first asking for a file. If Google requires the Desktop client configuration, Choose JSON is available after a failed sign-in.
 - Adding or editing a password or code from the quick panel now opens the editor inside WinUtil without a second navigation sidebar. Creating or restoring a vault returns to the requested section.
 - The quick panel uses the pinned Stash icon and the edge of the Smooth bar. When an older bundled Stash is running, Smooth asks it to exit safely. Save pending edits if prompted.

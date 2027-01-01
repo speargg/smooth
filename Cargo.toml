@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+exclude = ["winutil/vault", "winutil/third_party/stash"]
 
 [workspace.package]
 version = "0.11.3"
@@ -62,6 +63,18 @@ opt-level = "z"
 # See `panicked` in `shell/main.rs`.
 panic = "abort"
 strip = true
+
+# Keep vault key derivation and encryption on optimized code paths.
+[profile.release.package.argon2]
+opt-level = 3
+[profile.release.package.blake2]
+opt-level = 3
+[profile.release.package.scrypt]
+opt-level = 3
+[profile.release.package.chacha20]
+opt-level = 3
+[profile.release.package.poly1305]
+opt-level = 3
 
 # Same speed class as release but builds in seconds; used for day-to-day work.
 [profile.fast]

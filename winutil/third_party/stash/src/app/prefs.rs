@@ -70,7 +70,7 @@ impl App {
     /// The left half of General: how it's opened.
     fn opening(&mut self, ui: &mut egui::Ui) {
         group(ui, "Opening", |ui| {
-            if platform::CAN_REMEMBER {
+            if !crate::integrated() && platform::CAN_REMEMBER {
                 let on = platform::starts_with_windows();
                 if setting(ui, Glyph::Windows, "Start with Windows", End::Switch(on)).clicked
                     && let Err(why) = platform::set_starts_with_windows(!on)
@@ -88,6 +88,7 @@ impl App {
                 self.save_settings();
             }
             rule(ui);
+            if crate::integrated() { return; }
             let on = usize::from(self.settings.icon_settings);
             if let Some(to) = setting(ui, Glyph::Mouse, "Right-click the icon", End::Choice(&["Menu", "Settings"], on)).chosen {
                 self.settings.icon_settings = to == 1;
@@ -540,7 +541,7 @@ impl App {
                     platform::show_folder(&app.folder);
                 }
                 // The icon has no menu then, which is where this is otherwise.
-                if app.settings.icon_settings {
+                if !crate::integrated() && app.settings.icon_settings {
                     rule(ui);
                     if setting(ui, Glyph::Power, &format!("Quit {NAME}"), End::Into("")).clicked {
                         app.quit();

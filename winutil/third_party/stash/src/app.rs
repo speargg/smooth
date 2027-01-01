@@ -1001,7 +1001,7 @@ impl App {
     }
 
     fn start_with_windows(&mut self) {
-        if platform::CAN_REMEMBER
+        if !crate::integrated() && platform::CAN_REMEMBER
             && self.start_along
             && let Err(why) = platform::set_starts_with_windows(true)
         {
@@ -1563,7 +1563,8 @@ impl App {
                 Event::Beside => self.leave(),
                 // Nothing that isn't saved is lost to it.
                 Event::Quit => {
-                    if !self.would_lose() {
+                    if crate::integrated() { self.lock_now(); }
+                    else if !self.would_lose() {
                         self.quit();
                     }
                 }
@@ -2104,7 +2105,7 @@ impl App {
     }
 
     fn start_toggle(&mut self, ui: &mut egui::Ui) {
-        if platform::CAN_REMEMBER && item(ui, "Start with Windows", Some(self.start_along)) {
+        if !crate::integrated() && platform::CAN_REMEMBER && item(ui, "Start with Windows", Some(self.start_along)) {
             self.start_along = !self.start_along;
             self.fresh = true;
         }
