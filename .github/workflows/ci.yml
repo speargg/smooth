@@ -34,11 +34,7 @@ jobs:
         run: |
           cargo update --workspace
           git diff --exit-code -- Cargo.lock
-          cd winutil/third_party/stash/src/app
-          echo 'mod session;' > session_check.rs
-          rustc --edition 2024 --test session_check.rs -o session_check.exe
-          ./session_check.exe
-          rm session_check.rs session_check.exe
+          cargo test --manifest-path winutil/third_party/stash/Cargo.toml --release --locked --target-dir target/stash-build --bin stash app::session::tests
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked --keep-going
       - name: Prepare FFmpeg and ffprobe for Video Shrink fixtures
