@@ -55,8 +55,9 @@ features = [
 ]
 
 [profile.release]
-lto = "fat"
-codegen-units = 1
+# Parallel code generation for Windows bindings and the final link.
+lto = "thin"
+codegen-units = 8
 opt-level = "z"
 # See `panicked` in `shell/main.rs`.
 panic = "abort"

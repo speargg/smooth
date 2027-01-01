@@ -99,8 +99,9 @@ opt-level = "s"
 
 [profile.release]
 opt-level = "s"
-lto = "fat"
-codegen-units = 1
+# Keep whole-program optimization while allowing LLVM to process units in parallel.
+lto = "thin"
+codegen-units = 8
 strip = true
 
 # The tests encrypt a lot, which takes minutes unless what does that is made for speed.
