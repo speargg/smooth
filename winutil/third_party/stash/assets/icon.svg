@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect id="tile" width="64" height="64" rx="15" fill="#19191d"/>
+  <g id="mark">
+    <path d="M11 29.500V25a12 12 0 0 1 12-12h18a12 12 0 0 1 12 12v4.500H39a7 7 0 0 0-14 0z" fill="#f6f6f7"/>
+    <path d="M11 33.500h14v3a7 7 0 0 0 14 0v-3h14v13a4.500 4.500 0 0 1-4.500 4.500h-33a4.500 4.500 0 0 1-4.500-4.500z" fill="#f6f6f7"/>
+    <rect x="28.200" y="26" width="7.600" height="14" rx="3.800" fill="#ffc24b"/>
+  </g>
+</svg>

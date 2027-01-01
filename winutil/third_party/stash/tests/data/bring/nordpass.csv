@@ -1,0 +1,14 @@
+name,url,additional_urls,username,password,note,cardholdername,cardnumber,cvc,pin,expirydate,zipcode,folder,full_name,phone_number,email,address1,address2,city,country,state,type,custom_fields
+Site 0,https://site0.example.com/login,,sam0,"comma, ""quote"" and \back\slash\","First line, with a comma
+second ""line""",,,,,,,Work,,,,,,,,,password,
+Site 1,https://site1.example.com/login,"[""https://other.example.com""]",sam1,  spaces either end  ,,,,,,,,Work,,,,,,,,,password,"[{""label"":""PIN"",""type"":""hidden"",""value"":""1234""}]"
+Site 2,https://site2.example.com/login,,sam2,"two
+lines and a	tab",,,,,,,,Work,,,,,,,,,password,
+Site 3,https://site3.example.com/login,,sam3,&amp; & <b> &lt;,,,,,,,,Work,,,,,,,,,password,
+Site 4,https://site4.example.com/login,,sam4,'=@+;:|~#,,,,,,,,Work,,,,,,,,,password,
+Site 5,https://site5.example.com/login,,sam5,日本語🔑ñ,,,,,,,,Work,,,,,,,,,password,
+Site 6,https://site6.example.com/login,,sam6,"""",,,,,,,,Work,,,,,,,,,password,
+Site 7,https://site7.example.com/login,,sam7,@at 'first,,,,,,,,Work,,,,,,,,,password,
+Work,,,,,,,,,,,,,,,,,,,,,folder,
+Visa,,,,,,,4242,,,,,,,,,,,,,,credit_card,
+Me,,,,,,,,,,,,,,,,,,,,,identity,

@@ -1,0 +1,11 @@
+Title,URL,Username,Password,Notes,OTPAuth
+Site 0 (sam0),https://site0.example.com/login,sam0,"comma, ""quote"" and \back\slash\","First line, with a comma
+second ""line""",otpauth://totp/Whatever:else?secret=JBSWY3DPEHPK3PXP&issuer=Whatever&algorithm=SHA256&digits=8&period=60
+Site 1 (sam1),https://site1.example.com/login,sam1,  spaces either end  ,,
+Site 2 (sam2),https://site2.example.com/login,sam2,"two
+lines and a	tab",,
+Site 3 (sam3),https://site3.example.com/login,sam3,&amp; & <b> &lt;,,
+Site 4 (sam4),https://site4.example.com/login,sam4,'=@+;:|~#,,
+Site 5 (sam5),https://site5.example.com/login,sam5,日本語🔑ñ,,
+Site 6 (sam6),https://site6.example.com/login,sam6,"""",,
+Site 7 (sam7),https://site7.example.com/login,sam7,@at 'first,,

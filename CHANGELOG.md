@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.11.0
+
+- Open Stash from WinUtil or pin its lock icon under Settings → Islands. Keep passwords and two-factor codes in a local vault. Keep your master password safe and make a backup before moving your logins.
+- To link SpeaR on Android, open Settings → Phone in Stash. Choose a folder that syncs to your phone, scan the pairing code in SpeaR → Stash → Settings → Your PC and select the same encrypted Stash phone.step file. Sync needs a shared file provider or a folder you already sync.
+- Mixer sliders now show just the volume you set.
+
 ## 0.10.2
 
 - Roll the mouse wheel over Mixer on the bar to change volume. See live audio levels, right-click an app icon to pin it and drag pinned apps into order in WinUtil → Mixer. You can hide unused devices or show only apps playing audio.

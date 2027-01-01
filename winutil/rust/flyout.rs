@@ -346,6 +346,10 @@ impl Shell {
         }
     }
     unsafe fn navigate(&mut self, page: i32) {
+        if page == 19 {
+            app::send(Event::Open(page));
+            return;
+        }
         self.leave();
 
         self.page = page;

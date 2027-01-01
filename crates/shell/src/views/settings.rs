@@ -238,6 +238,7 @@ const TOOLS: &[(i32, &str, &str)] = &[
     (6, "Save folder", "output format JPG PNG zapis folder"),
     (6, "Screenshot", "capture region copy clipboard save hotkey zrzut ekranu"),
     (12, "Keep cursor at the same height", "mouse alignment 27 32 display mysz kursor wysokość monitor"),
+    (19, "Stash", "2FA OTP passwords vault hasła kody sejf"),
     (16, "Swap", "steam accounts switch konta"),
     (13, "Mixer", "audio volume sound mikser głośności"),
     (14, "Clipboard", "history copy paste schowek historia"),

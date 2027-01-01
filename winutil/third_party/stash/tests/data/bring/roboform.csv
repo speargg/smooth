@@ -1,0 +1,12 @@
+﻿Name,Url,MatchUrl,Login,Pwd,Note,Folder,RfFieldsV2
+Site 0,https://site0.example.com/login,https://site0.example.com/login,sam0,"comma, ""quote"" and \back\slash\","First line, with a comma
+second ""line""",/Work/Servers,"User ID$,,,txt,sam0","Password$,,,pwd,""comma, """"quote"""" and \back\slash\""","TOTP KEY$,,,txt,JBSWY3DPEHPK3PXP"
+Site 1,https://site1.example.com/login,https://site1.example.com/login,sam1,  spaces either end  ,,/Work/Servers,"User ID$,,,txt,sam1","Password$,,,pwd,  spaces either end  ","Branch,,,txt,North, by the river"
+Site 2,https://site2.example.com/login,https://site2.example.com/login,sam2,"two
+lines and a	tab",,/Work/Servers,"User ID$,,,txt,sam2","Password$,,,pwd,""two
+lines and a	tab"""
+Site 3,https://site3.example.com/login,https://site3.example.com/login,sam3,&amp; & <b> &lt;,,/Work/Servers,"User ID$,,,txt,sam3","Password$,,,pwd,&amp; & <b> &lt;"
+Site 4,https://site4.example.com/login,https://site4.example.com/login,sam4,''=@+;:|~#,,/Work/Servers,"User ID$,,,txt,sam4","Password$,,,pwd,''=@+;:|~#"
+Site 5,https://site5.example.com/login,https://site5.example.com/login,sam5,日本語🔑ñ,,/Work/Servers,"User ID$,,,txt,sam5","Password$,,,pwd,日本語🔑ñ"
+Site 6,https://site6.example.com/login,https://site6.example.com/login,sam6,"""",,/Work/Servers,"User ID$,,,txt,sam6","Password$,,,pwd,"""""""""
+Site 7,https://site7.example.com/login,https://site7.example.com/login,sam7,'@at 'first,,/Work/Servers,"User ID$,,,txt,sam7","Password$,,,pwd,'@at 'first"

@@ -434,7 +434,6 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "mix-open" | "settings-mix" => {
             st.mix_open = Some(false);
             if let Some(session) = st.sound.sessions.first() {
-                st.sound.peaks.insert(session.exe.clone(), 56);
                 st.cfg.winutil.mixer_pins.push(session.exe.clone());
             }
             st.sound.muted = true;
@@ -1138,7 +1137,6 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let dev = |id: &str, name: &str, h| os::audio::Device { id: id.into(), name: name.into(), headphones: h, display: false };
     let ses = |exe: &str, volume, muted| os::audio::Session { exe: exe.into(), volume, muted, playing: true };
     st.sound = os::audio::Sound {
-        peaks: Default::default(),
         input: "mic".into(),
         input_volume: 0.68,
         inputs: vec![dev("mic", "Desk mic (USB)", false)],

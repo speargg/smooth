@@ -1,0 +1,1 @@
+[{"secret": "JBSWY3DPEHPK3PXP======", "issuer": "GitHub", "label": "sam", "digits": 6, "type": "TOTP", "algorithm": "SHA1", "thumbnail": "Default", "period": 30, "tags": []}, {"secret": "JBSWY3DPEHPK3PXP======", "issuer": "Example", "label": "sam@example.com", "digits": 8, "type": "TOTP", "algorithm": "SHA512", "thumbnail": "Default", "period": 60, "tags": []}]

@@ -71,7 +71,8 @@ pub fn modules() -> &'static [ModuleInfo] {
 }
 #[test]
 fn pin_targets_are_unique() {
-    assert_eq!(modules().len(), 11);
+    assert_eq!(modules().len(), 12);
+    assert!(modules().iter().any(|m| m.id == 19 && m.name == "Stash"));
     for m in modules() {
         assert!(!m.name.is_empty() && m.glyph != '•' && m.id != 11);
         assert_eq!(modules().iter().filter(|n| n.id == m.id).count(), 1);

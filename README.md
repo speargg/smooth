@@ -17,6 +17,10 @@ written in Rust, drawn by the compositor that Windows itself uses. No browser en
 
 Open Settings and use the Smooth and WinUtil logos to switch panels. Under General, choose which menu opens first. Under Islands, choose a position for WinUtil to reveal module pins.
 
+Open Stash in WinUtil or pin it under Islands. The build compiles a separate, locked MIT-licensed Stash workspace at winutil/third_party/stash (Rust 1.95 or newer). Smooth embeds its executable and checks the extracted bytes before launch. The vault is stored separately in %APPDATA%\Smooth Stash. Its master password cannot be recovered. Back up the vault independently before importing real accounts.
+
+In Stash → Settings → Phone, choose a folder already mirrored to your Android device. On SpeaR → Stash → Settings → Your PC, scan the pairing QR, select the same Stash phone.step document with persistent read/write access and enter the PC master password. Only that encrypted exchange file needs to be mirrored. Use an existing local folder synchronizer or a document provider such as Drive. Treat the QR as sensitive. Test a new entry in both directions before relying on sync.
+
 Pin Mixer for output and microphone selection and per-app sliders. Scroll over the bar icon to adjust volume. Click a tile to expand its device list or its icon to mute. Right-click an app icon to pin or unpin it. In WinUtil → Mixer, drag the pinned rows into order, limit the list to playing apps, hide endpoints, set aliases and choose shortcuts. Hidden outputs are skipped by the cycling shortcut. Combine Ctrl, Alt, Shift or Win with one letter or digit. Leave the field empty to disable the shortcut.
 
 Pin Devices for a battery overview. In WinUtil → Devices, drag cards to change their order. Click a card to set its name, icon, bar pin and alert threshold. The low battery switch controls all low alerts. Pinning a device places WinUtil on the right if it has no position yet. Disconnecting a receiver leaves its pin saved.

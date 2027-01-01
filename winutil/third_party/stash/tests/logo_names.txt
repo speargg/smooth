@@ -1,0 +1,360 @@
+# Hand-kept corrections for make_icons.py.
+# key: names and sites. A word with a dot in it is a site (its subdomains count too); "=word" only counts as the whole title;
+# "-word" takes a name or site away. A picture in tests/logos/<key>.png is used before any pack's.
+# apart: sites in the 2FA Directory whose company only shares its name with a logo in the packs.
+apart: photon.codes otto.de poste.it mist.com osu.edu spri.ng statuspage.io bolt.eu fathomhq.com coop.ch sentry.rmu.edu nbc.ca spectrum.net spectrum.com pz.gov.pl cpp.edu o2.pl cobalt.io aura.com circle.com semaphoreci.com amp.com.au drop.com section.io axios.com rest.com.au flyxo.com stash.com nebula.app bitcoin.de luma.com shadow.tech zola.com vapor.laravel.com blossom88.com autocode.com publishers.basicattentiontoken.org video.ibm.com max.se mint.com everyday.com.au suncorpbank.com.au
+# skip: left out of what the 2FA Directory adds, because a line below does it better
+skip: bigpond.com hsbc.com.ar hsbc.co.uk hsbc.ca hsbc.com.hk starbucks.co.jp shop.app stash.com gemini.com runescape.com
+# drop: pictures that turn up wrongly because their names are everyday words, or parts of programs nobody signs in to
+drop: stash velocity amp amex matrix shop shopapp freedom anaconda ada alloy answer architect atom atomic awesome axis bat bottom boundary buck byte cd ce cc cms chef code component composer cpu css css3 cube cup cups d daily dat database date dash dev developer dev distribution dm doctrine dts e e3 effect element elementary emacs enclosed endless enhance eos express exo fabric fal fi files fig first flat flight flood flow flower flux fly folder forest forestry fossil foundation framed framework garage glance glass globe gnu grove gtk harbor here homepage horizon html html5 html5boilerplate hugo hypothesis icon incident ink io iron java-ee jet jordan jpeg json julia just karma kong latex lens less lightning lit local loop loops lucia magic make man markdown matter maybe md mdx memories metro micro minds mix mono monster moon music nano near nuke null nut options orange oxygen panda paper parcel passport pdf perl persistent phase php pi picnic picture pioneer pix plane planet pocket poetry pointer poly polymer postal prime printer processing progress promises prospect pulse pug python q qt quest qui r radar rapid ray realm reason red refine relay release remark remix require rest rider rocket rome root roots router rss ruby rush sage sap sass satellite saturn scan scratch seat send session settings shadow sharp shell slides slim smart socket solid spark spectrum spine spotlight spring storm stylus sunrise sure svg swc swift target2 task temporal terminal things thread tide tile tower trace transmission ts turbo ty typescript txt uploaded uv v vector vi vim virtual void vue waves wifi willow wine wire workplace xml yacht yaml yarn yr zig compass falcon eagle mariadb sequelize bootstrap angular react svelte jquery webpack babel eslint stylelint prettier gulp grunt bower rollup lerna mocha jasmine jest cypress haml pugjs coffeescript scala clojure haskell elixir erlang fsharp csharp cplusplus c lua ocaml fortran nim ziglang crystal kotlin dart zod knex mobx redux rxjs backbone ember emberjs handlebars mustache nunjucks modernizr requirejs commonjs threejs p5js d3 chartjs highlight pytest numpy scipy pandas sqlalchemy fastapi flask django celery gunicorn jinja poetrylock pydantic openapi swagger graphql grpc protobuf json5 jsonld webassembly wasm webgl webgpu webrtc websocket websockets http3 opengl opencl vulkan directx metal sqlite sql mysqlworkbench regex npm2 v8 jsr jss jscs jspm meteor mirage mercury-js apollo2 phoenix aurora titan pegasus sentinel beacon vertex matrix-css summit gin echo fiber beego iris bun-js ruff black flake8 isort mypy pep8 tox bash fish zsh powershell2 nushell latexproject oclc doi orcid2 spdx avif webp webm av1 iata
+
+# Australia: money
+commbank: cba netbank commonwealthbank commonwealthbankofaustralia cbanetbank commonwealth commbiz commbank.com.au commonwealthbank.com.au commbiz.com.au
+commsec: commsec.com.au
+nab: nationalaustraliabank nabconnect nab.com.au
+westpac: westpac.com.au westpac.co.nz westpac.com
+anz: anzplus australiaandnewzealandbank anz.com anz.com.au anz.co.nz
+ing: ingdirect ingaustralia ing.com.au ing.com ingdirect.com.au
+up: =up upbank upbanking up.com.au
+bendigobank: bendigo bendigobank.com.au bendigoadelaide.com.au
+macquarie: macquariebank macquarie.com.au macquarie.com
+stgeorge: stgeorgebank stgeorge.com.au
+banksa: bankofsouthaustralia banksa.com.au
+bankofmelbourne: bankofmelbourne.com.au
+bankwest: bankwest.com.au
+ubank: ubank86400 86400 ubank.com.au
+suncorp: suncorpbank suncorp.com.au suncorpbank.com.au
+mebank: =me mebank.com.au
+greatsouthernbank: greatsouthern greatsouthernbank.com.au
+beyondbank: beyondbank.com.au
+bankaustralia: bankaust bankaust.com.au
+adelaidebank: adelaidebank.com.au
+newcastlepermanent: newcastlepermanent.com.au
+rabobank: rabobank.com.au rabobank.com
+latitude: =latitude latitudefinancial latitudefinancialservices gemvisa latitudefinancial.com.au latitudefinancial.com latitudepay.com
+citibank: citi citibank.com.au citibank.com citi.com
+americanexpress: amex americanexpress.com.au americanexpress.com
+afterpay: afterpay.com
+zip: =zip zippay zipmoney zip.co
+square: squareup.com square.com
+payway: payway.com.au
+airwallex: airwallex.com
+coinspot: coinspot.com.au
+swyftx: swyftx.com swyftx.com.au
+independentreserve: independentreserve.com
+btcmarkets: btcmarkets.net
+coinjar: coinjar.com
+stake: =stake hellostake stakeau hellostake.com stake.com.au
+spaceship: =spaceship spaceshipvoyager spaceship.com.au
+selfwealth: selfwealth.com.au
+raiz: raizinvest raizinvest.com.au
+vanguard: =vanguard vanguardaustralia vanguardinvestments vanguard.com.au vanguard.com
+netwealth: netwealth.com.au
+computershare: computershare.com
+australiansuper: australiansuper.com
+hostplus: hostplus.com.au
+restsuper: =rest restsuperannuation rest.com.au
+awaresuper: aware.com.au
+unisuper: unisuper.com.au
+australianretirementtrust: qsuper sunsuper australianretirementtrust.com.au sunsuper.com.au qsuper.qld.gov.au
+ampau: =amp ampbank amp.com.au
+interactivebrokers: ibkr interactivebrokers.com.au interactivebrokers.com
+# Government and health
+mygov: my.gov.au my.gov.au
+sagov: servicesa mysagov sagovernment sahealth ezyreg sa.gov.au
+qldgov: queenslandgovernment qldgovernment qld.gov.au
+servicensw: servicensw service.nsw.gov.au nsw.gov.au
+servicevictoria: servicevic service.vic.gov.au
+vicroads: vicroads.vic.gov.au
+centrelink: centrelink.gov.au
+medibank: medibankprivate medibank.com.au
+bupa: mybupa bupa.com.au bupa.com
+hbf: hbf.com.au
+hotdoc: hotdoc.com.au
+healthdirect: healthdirect.gov.au healthdirect.org.au
+imed: imedradiology i-med.com.au
+donateblood: lifeblood australianredcrosslifeblood donateblood.com.au lifeblood.com.au
+adelaidemetro: adelaidemetro.com.au
+ptv: publictransportvictoria myki ptv.vic.gov.au
+vline: vline.com.au
+visualcare: visualcare.com.au
+shiftcare: shiftcare.com
+humanforce: humanforce.com
+trove: =trove trove.nla.gov.au nla.gov.au
+# Phone, internet, power
+telstra: telstra.com.au telstra.com bigpond bigpond.com bigpond.com.au telstramail
+optus: optussport myoptus optus.com.au optusnet.com.au
+vodafone: vodafone.com.au vodafone.com
+aussiebroadband: aussiebb aussiebroadband.com.au
+tpg: =tpg tpg.com.au
+iinet: iinet.net.au iinet.com.au
+dodo: =dodo dodointernet dodo.com dodo.com.au
+belong: =belong belongmobile belong.com.au
+boost: =boost boostmobile boost.com.au
+amaysim: amaysim.com.au
+superloop: superloop.com superloop.com.au
+tangerinetelecom: =tangerine tangerinetelecom.com.au
+everydaymobile: woolworthsmobile woolworthsmobile.com.au mobile.everyday.com.au
+aldimobile: aldimobile.com.au
+swoop: =swoop swoopmobile swoop.com.au
+agl: aglenergy agl.com.au
+originenergy: =origin originenergy.com.au origin.com.au
+origin: -origin originlab
+energyaustralia: energyaustralia.com.au
+redenergy: redenergy.com.au
+# Shops
+coles: colesonline colesgroup coles.com.au colesgroup.com.au
+flybuys: flybuys.com.au
+woolworths: woolies woolworthsonline woolworths.com.au woolworthsgroup.com.au
+everydayrewards: woolworthsrewards everydayrewards everyday.com.au woolworthsrewards.com.au
+aldi: aldi.com.au aldi.com
+iga: iga.com.au
+costco: costcoaustralia costco.com.au costco.com
+bunnings: bunningswarehouse bunningspowerpass powerpass bunnings.com.au
+kmart: kmartaustralia kmart.com.au
+target: =target targetaustralia target.com.au target.com
+bigw: bigw.com.au
+myer: myerone myer.com.au
+jbhifi: jbhifi.com.au
+harveynorman: harveynorman.com.au
+thegoodguys: goodguys thegoodguys.com.au
+cottonon: cottonongroup cottonon.com
+theiconic: iconic theiconic.com.au
+rebelsport: =rebel rebelsport.com.au
+supercheapauto: supercheapauto.com.au
+chemistwarehouse: chemistwarehouse.com.au
+pricelinepharmacy: pricelineaustralia pricelinepharmacysisterclub priceline.com.au
+ebgames: ebgames.com.au
+scorptec: scorptec.com.au
+pccasegear: pccg pccasegear.com
+ozbargain: ozbargain.com.au
+cashrewards: cashrewards.com.au
+shopback: shopback.com.au shopback.com
+amart: amartfurniture superamart amartfurniture.com.au
+appliancesonline: appliancesonline.com.au
+mydeal: mydeal.com.au
+culturekings: culturekings.com.au
+adairs: adairs.com.au
+ebay: ebay.com.au ebay.com ebayaustralia
+amazon: amazonaustralia amazonau amazon.com.au amazon.com amazon.co.uk
+gumtree: gumtree.com.au gumtree.com
+# Getting about, food, going out
+qantas: qantasfrequentflyer qff qantas.com qantas.com.au
+virginaustralia: =velocity virginaus velocityfrequentflyer velocityfrequentflyer.com virginaustralia.com virginaustralia.com.au
+jetstar: jetstar.com jetstar.com.au
+rex: rexairlines regionalexpress rex.com.au
+flightcentre: flightcentre.com.au flightcentre.com
+linkt: linkt.com.au
+raa: raa.com.au
+rac: racwa rac.com.au
+racv: racv.com.au
+racq: racq.com.au
+nrma: mynrma nrmainsurance mynrma.com.au nrma.com.au
+iag: iag.com.au
+aami: aami.com.au
+allianz: allianz.com.au allianz.com
+qbe: qbe.com
+youi: youi.com.au
+tal: =tal tallifeinsurance tal.com.au
+ampol: ampol.com.au
+bp: =bp bprewards bpplus bp.com bp.com.au
+7eleven: seveneleven 7elevenfuel my7eleven 7eleven.com.au 7-eleven.com
+uber: uber.com
+ubereats: ubereats.com
+didi: didiglobal didirider didiglobal.com
+dominos: dominospizza dominos.com.au dominos.com
+mcdonalds: maccas mymaccas mcdonalds.com.au mcdonalds.com
+kfc: kfcaustralia kfc.com.au kfc.com
+hungryjacks: hungryjacks.com.au
+guzmanygomez: gyg guzmanygomez.com.au guzmanygomez.com
+subway: =subway subwayrewards subway.com subway.com.au
+nandos: nandos.com.au nandos.com
+hellofresh: hellofresh.com.au
+ticketek: ticketek.com.au ticketek.com
+ticketmaster: ticketmaster.com.au ticketmaster.com
+hoyts: hoytsrewards hoyts.com.au
+villagecinemas: villagecinemas.com.au
+anytimefitness: anytimefitness.com.au anytimefitness.com
+sportsbet: sportsbet.com.au
+tab: =tab tabtouch tab.com.au
+ladbrokes: ladbrokes.com.au ladbrokes.com
+bet365: bet365.com.au bet365.com
+afl: =afl afllive aflfantasy afl.com.au
+nrl: =nrl nrllive nrl.com
+westcoasteagles: westcoasteagles.com.au
+spiritoftasmania: spiritoftasmania.com.au
+milo: =milo milo.com.au
+# Homes, work, news, telly
+realestatecomau: =rea =realestate realestate.com.au
+domaincomau: =domain domain.com.au
+airtasker: airtasker.com
+hipages: hipages.com.au
+oneflare: oneflare.com.au
+carsales: carsales.com.au
+seek: =seek seekau seek.com.au
+careerone: careerone.com.au
+australiapost: auspost mypost mypostbusiness digitalid auspost.com.au
+startrack: startrack.com.au
+employmenthero: employmenthero.com
+deputy: =deputy deputy.com
+ventraip: ventraip.com.au
+crazydomains: crazydomains.com.au crazydomains.com
+xero: xero.com
+myob: myob.com
+zoho: zohobooks zohoone zohocrm zoho.com.au zoho.com
+abc: =abc abciview abcaustralia iview abc.net.au
+sbs: =sbs sbsondemand sbs.com.au
+9now: ninenow 9now.com.au
+7plus: 7plus.com.au
+10play: tenplay 10.com.au 10play.com.au
+stan: =stan stansport stanau stan.com.au
+binge: =binge binge.com.au
+foxtel: foxtelnow foxtelgo foxtel.com.au foxtel.com
+hubbl: hubbl.com.au -kayosports.com.au
+paramountplus: =paramount paramountplus.com
+universityofadelaide: adelaideuni adelaide.edu.au
+unisa: universityofsouthaustralia unisa.edu.au
+latrobe: latrobeuniversity latrobe.edu.au
+utas: universityoftasmania utas.edu.au
+openuniversities: openuniversitiesaustralia open.edu.au
+canva: canva.com
+# Everywhere
+google: google.com google.com.au
+youtube: youtube.com
+googledrive: drive.google.com
+gmail: gmail.com mail.google.com googlemail
+googlegemini: gemini.google.com
+googlecloud: console.cloud.google.com cloud.google.com
+firebase: console.firebase.google.com
+microsoft: microsoftaccount live msn live.com microsoft.com microsoftonline.com login.microsoftonline.com msn.com
+microsoft365: office office365 microsoftoffice office.com microsoft365.com
+outlook: hotmail microsoftoutlook outlook.com hotmail.com hotmail.com.au outlook.live.com outlook.office.com outlook.office365.com
+microsoftoutlook: -microsoftoutlook
+onedrive: onedrive.live.com onedrive.com
+azure: microsoftazure azure.com
+microsoftazure: -microsoftazure
+microsoftcopilot: =copilot copilot.microsoft.com
+apple: appleid appleaccount apple.com
+applemaps: -apple -maps
+icloud: icloud.com
+appletv: tv.apple.com
+amazonwebservices: aws aws.amazon.com
+amazonprime: primevideo.com
+sony: sonyaccount sony.com
+playstation: psn playstationnetwork sonyentertainmentnetwork playstation.com sonyentertainmentnetwork.com my.account.sony.com
+proton: protonmail protonaccount proton.me protonmail.com
+protonvpn: protonvpn.com
+yahoo: yahoomail yahoo.com yahoo.com.au
+atlassian: atlassian.com id.atlassian.com
+facebook: fb facebook.com
+instagram: ig instagram.com
+threads: =threads threads.net threads.com
+messenger: =messenger facebookmessenger messenger.com
+x: =x xtwitter x.com twitter.com
+twitter: twitter
+telegram: telegram.org
+signal: =signal signalmessenger signal.org
+line: =line line.me
+wechat: weixin wx.qq.com wechat.com
+bluesky: bskyapp bsky.app bsky.social
+hinge: =hinge hinge.co
+bumble: =bumble bumble.com
+quickbooks: quickbooks.intuit.com qbo.intuit.com
+max: =max hbomax max.com hbomax.com
+hulu: hulu.com
+lastdotfm: lastfm last.fm
+bookingdotcom: booking booking.com
+singaporeairlines: krisflyer singaporeair.com
+philipshue: hue meethue.com
+ubiquiti: ui.com
+npm: npmjs npmjs.com
+max: =max
+kimi: moonshot.cn kimi.com
+runway: =runway runwayml runwayml.com
+grok: xai grok.com x.ai
+openai: chatgpt openai.com chatgpt.com
+claude: claude.ai claude.com
+anthropic: anthropic.com
+uniswap: uniswap.org
+leonardoai: leonardo.ai
+# Games
+steam: steampowered steamcommunity steampowered.com steamcommunity.com
+epicgames: epic epicgames.com
+ea: eaapp electronicarts eaaccount ea.com
+ubisoft: uplay ubi ubisoft.com
+battledotnet: blizzard battlenet battle.net blizzard.com
+riotgames: riot leagueoflegends riotgames.com leagueoflegends.com
+valorant: playvalorant.com
+rockstargames: rockstar rockstargames.com
+minecraft: minecraftnet minecraft.net
+mojang: mojang.com
+gog: gogcom gogdotcom gog.com
+gogdotcom: -gogdotcom -gogcom -gog
+itchdotio: itchio itch itch.io
+chessdotcom: chesscom chess.com
+activision: callofduty activision.com callofduty.com
+bethesda: bethesda.net
+supercell: clashofclans clashroyale brawlstars supercell.com
+jagex: jagexaccount jagex.com
+runescape: oldschoolrunescape osrs runescape.com
+rustgame: =rust rust.facepunch.com
+rust: -rust rustlang rust-lang.org
+facepunch: facepunch.com
+nintendo: nintendoaccount nintendo.com nintendo.com.au
+wargaming: worldoftanks worldofwarships wargaming.net worldoftanks.asia worldoftanks.com
+dmarket: dmarket.com
+overwolf: overwolf.com
+premierleague: fantasypremierleague fpl premierleague.com
+nvidia: geforcenow geforce nvidia.com
+# Crypto, shops and travel from the wider lists
+letterboxd: letterboxd.com
+bybit: bybit.com
+g2a: g2a.com
+kraken: kraken.com
+cryptocom: crypto.com
+blockchaindotcom: blockchaincom blockchain.com
+ledger: =ledger ledgerlive ledger.com
+phantom: =phantom phantomwallet phantom.app phantom.com
+trustwallet: trustwallet.com
+exodus: =exodus exoduswallet exodus.com
+polymarket: polymarket.com
+geminicom: =gemini geminiexchange gemini.com
+ups: ups.com
+alibaba: alibaba.com
+aliyun: -alibaba
+temu: temu.com
+shein: shein.com shein.com.au
+nike: nike.com
+agoda: agoda.com
+skyscanner: skyscanner.com.au skyscanner.com skyscanner.net
+hilton: hiltonhonors hilton.com
+ihg: ihgonerewards ihg.com
+accor: accorhotels accorlive accor.com
+airnewzealand: airnz airpoints airnewzealand.com.au airnewzealand.com airnewzealand.co.nz
+hertz: hertz.com.au hertz.com
+eset: eset.com
+sonos: sonos.com
+bose: bose.com bose.com.au
+lenovo: lenovoid lenovo.com
+eufy: eufysecurity eufylife eufy.com eufylife.com
+dyson: dyson.com.au dyson.com
+samsung: samsungaccount samsunggalaxy samsung.com
+xiaomi: miaccount mi.com xiaomi.com
+nordvpn: nordaccount nordaccount.com nordvpn.com
+mercedes: mercedesme mercedesbenz mercedes-benz.com mercedes-benz.com.au
+ovh: ovhcloud ovh.com ovhcloud.com
+unimelb: universityofmelbourne unimelb.edu.au
+unsw: universityofnewsouthwales unsw.edu.au
+disneyplus: disney disneyplus.com
+openuniversities: =openuniversities
+stripe: =stripe
+sentry: =sentry
+hive: =hive
+basecamp: =basecamp
+ghost: =ghost
+notion: =notion
+canvas: =canvas
+# Too dark for a near-black background: see light_logos.py.
+lighten: rootme wiz ns1 abovecom bleachernation theelderscrollsvskyrimwordmarkicondark profitwell imbbank itop anycoindirect elotouchsolutions gatherdark portainerbe portainer displate hostplus batch marvelrivals sixt faxplus nodeos hypop bem2 arin runabove lexical thewitcher3wordmarkzh thewitcher3 thewitcher3wordmarkru thewitcher3wordmarkpl thewitcher3wordmarkcz cat nable bitstamp laracasts radarr radarr4k radarrdv runscope pepperboxtv omnicforge worklenz proxcenter smarkets cosmic teslafi bglcorporatesolutions apnic zoraxy oneuptime aws namehero prey parsehub trionworlds lodash nexus ptv myki letsencrypt tinyurl goto huobi akamai supertokens sharry tiktok turborepo containership snaplet ipvanish stackyard vnc telnyx startpage cointracking languagetool rspamddark openprovider logitechlegacy lunalytics schedulearn openbao 20i keycdn scalawordmarklight markmonitor sisenseclouddatateams heylogin digitalriver timetagger trove apachejena peertube osquery dropboxsign i2p securesafe axioscom todomvc microsoftsqlserver latamairlines proxmenu paxful leetcode nationbuilder overwatch2 hostus ampol turbopack proxmox internetbs webcomponents portus vnstat cloud9 nzbhydra2 gitboard siyuan overwatch2icon opensearch owncast kasmworkspaces kasm opencost threatx southxchange flexerasoftwarevulnerabilityresearch flexera netwealth telmex sqlitewordmarklight mixmax pozible opensrs enom branch pairdomains ittools openwebrxplus newrelic funkwhale simplexchat moodle phrase cessna mobotix videojet macstadium presto falkordb gnunet toml elasticlogstash logstash theproxybay pirateproxy metofficeuk mediawiki gnuguix caffe2 apachejenawordmarklight chatwork kit zitadel beats elasticbeats opencv konicaminolta smartlyio posthog deployhq webcentral huawei beamngdriveicon bullionvault kibana elastickibana mercurial 6px postfix tryhackme gramps checkpoint denodo imperva shipit cerebras mastercard maestro prtg paesslerprtg cengage zenarmor zoho protolabs cirrus hushmail openvpn threatlocker watchguard snowshare altair consentmanager emplifi flowxo fpmarkets sparkcentral supersonic titlecardmaker vpsserver missionheroz spiritoftasmania openwrt litespeed webdb
+brighten: academia cordova css3official hackerone register365 semver codechef distrobox ssrn sans gotomaxx crittercism heartinternet grandstream
+tile: kinguin linuxgsm beef koel myheats apachetomcat tomcat gaijinentertainment githuboctocat hivedav linux linuxtux tux qq karriereat nostarchpress rubocop searx faker windows95 sandstorm issabelpbx gwt jeedom jupyter keydb lightstep openhab planka semanticrelease thingport voidlinux w3c xwiki pnpm egnyte delighted brilliant binner crowdsupply ciscomeraki elabftw voilib vuetorrent webhookd webhooks oncehub inferno librariarr athenaeus codefund goldilocks glances linode ammds sherlock openregex immobilienscout24 localai xbrowsersync cdn77 tandoorrecipes oepnvmap autocode signplus kyoo

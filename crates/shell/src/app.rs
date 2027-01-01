@@ -2774,6 +2774,17 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        if what == What::Settings(Page::WinUtil(19)) {
+            self.close(true);
+            let link = self.link.clone();
+            let failed = tr("That did not work").to_owned();
+            std::thread::spawn(move || {
+                if crate::vault::open().is_err() {
+                    link.send(Msg::WinUtil(winutil::Event::Notice("Stash".into(), failed)));
+                }
+            });
+            return;
+        }
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
             self.let_go();

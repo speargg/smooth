@@ -1,0 +1,11 @@
+Account,User Name,PASSWORD,Web-Site,Comments,2FA
+Site 0,sam0,"comma, ""quote"" and \back\slash\",https://site0.example.com/login,"First line, with a comma
+second ""line""",otpauth://totp/Whatever:else?secret=JBSWY3DPEHPK3PXP&issuer=Whatever&algorithm=SHA256&digits=8&period=60
+Site 1,sam1,  spaces either end  ,https://site1.example.com/login,,
+Site 2,sam2,"two
+lines and a	tab",https://site2.example.com/login,,
+Site 3,sam3,&amp; & <b> &lt;,https://site3.example.com/login,,
+Site 4,sam4,'=@+;:|~#,https://site4.example.com/login,,
+Site 5,sam5,日本語🔑ñ,https://site5.example.com/login,,
+Site 6,sam6,"""",https://site6.example.com/login,,
+Site 7,sam7,@at 'first,https://site7.example.com/login,,

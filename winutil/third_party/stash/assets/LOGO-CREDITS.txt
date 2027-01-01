@@ -1,0 +1,11 @@
+The company logos in logos.bin come from:
+  Dashboard Icons, github.com/homarr-labs/dashboard-icons, Apache License 2.0 (resized; some recoloured for a dark background)
+  SVG Logos, github.com/gilbarbara/logos, CC0 1.0
+  Simple Icons, simpleicons.org, CC0 1.0
+  2FA Directory, github.com/2factorauth/twofactorauth (its icons belong to the companies they stand for; its list of which sites belong to whom is MIT)
+  The pictures in tests/logos: a few sites' own icons, and others taken from public logo collections on GitHub: AtlasLogo (steveanh2203/atlaslogo)
+  and logoes (NoneTheFewer/logoez), both MIT for the collection, and detain/svg-logos and GEOLYTIX/MapIcons, which state no licence.
+  Some were cropped to their symbol or put on a tile of the company's colour so they can be made out when small.
+The word list used while building (which logo names are everyday words) is github.com/first20hours/google-10000-english; it isn't in the app.
+Logos with black or very dark parts, from any of these, were made lighter for a dark background (tests/light_logos.py).
+All logos are trademarks of their owners and are used only to identify the sites your logins are for.

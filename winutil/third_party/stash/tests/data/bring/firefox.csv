@@ -1,0 +1,11 @@
+"url","username","password","httpRealm","formActionOrigin","guid","timeCreated","timeLastUsed","timePasswordChanged"
+"https://site0.example.com/login","sam0","comma, ""quote"" and \back\slash\","","https://site0.example.com/login","{d61e37fa-2bc4-469a-bd66-41fd3b0005e0}","1600000000000","1600000000000","1700000000000"
+"https://site1.example.com/login","sam1","  spaces either end  ","","https://site1.example.com/login","{d61e37fa-2bc4-469a-bd66-41fd3b0005e0}","1600000000000","1600000000000","1700000000000"
+"https://site2.example.com/login","sam2","two
+lines and a	tab","","https://site2.example.com/login","{d61e37fa-2bc4-469a-bd66-41fd3b0005e0}","1600000000000","1600000000000","1700000000000"
+"https://site3.example.com/login","sam3","&amp; & <b> &lt;","","https://site3.example.com/login","{d61e37fa-2bc4-469a-bd66-41fd3b0005e0}","1600000000000","1600000000000","1700000000000"
+"https://site4.example.com/login","sam4","'=@+;:|~#","","https://site4.example.com/login","{d61e37fa-2bc4-469a-bd66-41fd3b0005e0}","1600000000000","1600000000000","1700000000000"
+"https://site5.example.com/login","sam5","日本語🔑ñ","","https://site5.example.com/login","{d61e37fa-2bc4-469a-bd66-41fd3b0005e0}","1600000000000","1600000000000","1700000000000"
+"https://site6.example.com/login","sam6","""","","https://site6.example.com/login","{d61e37fa-2bc4-469a-bd66-41fd3b0005e0}","1600000000000","1600000000000","1700000000000"
+"https://site7.example.com/login","sam7","@at 'first","","https://site7.example.com/login","{d61e37fa-2bc4-469a-bd66-41fd3b0005e0}","1600000000000","1600000000000","1700000000000"
+"chrome://FirefoxAccounts","abc","{""version"":1}","","","{x}","1","1","1"

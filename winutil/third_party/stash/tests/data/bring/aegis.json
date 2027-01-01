@@ -1,0 +1,64 @@
+{
+    "version": 1,
+    "header": {
+        "slots": null,
+        "params": null
+    },
+    "db": {
+        "version": 3,
+        "groups": [],
+        "entries": [
+            {
+                "type": "totp",
+                "uuid": "x",
+                "name": "sam",
+                "issuer": "GitHub",
+                "note": "",
+                "info": {
+                    "secret": "JBSWY3DPEHPK3PXP",
+                    "algo": "SHA1",
+                    "digits": 6,
+                    "period": 30
+                }
+            },
+            {
+                "type": "totp",
+                "uuid": "x",
+                "name": "sam@example.com",
+                "issuer": "Example",
+                "note": "",
+                "info": {
+                    "secret": "JBSWY3DPEHPK3PXP",
+                    "algo": "SHA512",
+                    "digits": 8,
+                    "period": 60
+                }
+            },
+            {
+                "type": "steam",
+                "name": "sam",
+                "issuer": "Steam",
+                "note": "Main one",
+                "info": {
+                    "secret": "JBSWY3DPEHPK3PXP",
+                    "algo": "SHA1",
+                    "digits": 5,
+                    "period": 30
+                }
+            },
+            {
+                "type": "yandex",
+                "name": "sam",
+                "issuer": "Yandex",
+                "note": "",
+                "info": {
+                    "secret": "JBSWY3DPEHPK3PXP",
+                    "algo": "SHA256",
+                    "digits": 8,
+                    "period": 30,
+                    "pin": "1"
+                }
+            }
+        ]
+    }
+}

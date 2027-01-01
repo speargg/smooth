@@ -1,0 +1,35 @@
+Password Name,Description,Password URL,SecretData,Notes,CustomData,Tags,Classification,Favorite,TOTP,Folder Name
+Site 0,,https://site0.example.com/login,"SecretType:Web Account
+User Name:sam0
+Password:comma, ""quote"" and \back\slash\
+","First line, with a comma
+second ""line""",,,E,0,otpauth://totp?secret=JBSWY3DPEHPK3PXP&issuer=Whatever&algorithm=SHA256&digits=8&period=60,Work
+Site 1,,https://site1.example.com/login,"SecretType:Web Account
+User Name:sam1
+Password:  spaces either end  
+",,,,E,0,,Work
+Site 2,,https://site2.example.com/login,"SecretType:Web Account
+User Name:sam2
+Password:two
+lines and a	tab
+",,,,E,0,,Work
+Site 3,,https://site3.example.com/login,"SecretType:Web Account
+User Name:sam3
+Password:&amp; & <b> &lt;
+",,,,E,0,,Work
+Site 4,,https://site4.example.com/login,"SecretType:Web Account
+User Name:sam4
+Password:'=@+;:|~#
+",,,,E,0,,Work
+Site 5,,https://site5.example.com/login,"SecretType:Web Account
+User Name:sam5
+Password:日本語🔑ñ
+",,,,E,0,,Work
+Site 6,,https://site6.example.com/login,"SecretType:Web Account
+User Name:sam6
+Password:""
+",,,,E,0,,Work
+Site 7,,https://site7.example.com/login,"SecretType:Web Account
+User Name:sam7
+Password:@at 'first
+",,,,E,0,,Work

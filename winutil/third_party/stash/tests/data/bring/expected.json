@@ -1,0 +1,66 @@
+[
+ {
+  "title": "Site 0",
+  "user": "sam0",
+  "password": "comma, \"quote\" and \\back\\slash\\",
+  "url": "https://site0.example.com/login",
+  "notes": "First line, with a comma\nsecond \"line\"",
+  "totp": "otpauth://totp/Whatever:else?secret=JBSWY3DPEHPK3PXP&issuer=Whatever&algorithm=SHA256&digits=8&period=60"
+ },
+ {
+  "title": "Site 1",
+  "user": "sam1",
+  "password": "  spaces either end  ",
+  "url": "https://site1.example.com/login",
+  "notes": "",
+  "totp": ""
+ },
+ {
+  "title": "Site 2",
+  "user": "sam2",
+  "password": "two\nlines and a\ttab",
+  "url": "https://site2.example.com/login",
+  "notes": "",
+  "totp": ""
+ },
+ {
+  "title": "Site 3",
+  "user": "sam3",
+  "password": "&amp; & <b> &lt;",
+  "url": "https://site3.example.com/login",
+  "notes": "",
+  "totp": ""
+ },
+ {
+  "title": "Site 4",
+  "user": "sam4",
+  "password": "'=@+;:|~#",
+  "url": "https://site4.example.com/login",
+  "notes": "",
+  "totp": ""
+ },
+ {
+  "title": "Site 5",
+  "user": "sam5",
+  "password": "日本語🔑ñ",
+  "url": "https://site5.example.com/login",
+  "notes": "",
+  "totp": ""
+ },
+ {
+  "title": "Site 6",
+  "user": "sam6",
+  "password": "\"",
+  "url": "https://site6.example.com/login",
+  "notes": "",
+  "totp": ""
+ },
+ {
+  "title": "Site 7",
+  "user": "sam7",
+  "password": "@at 'first",
+  "url": "https://site7.example.com/login",
+  "notes": "",
+  "totp": ""
+ }
+]

@@ -1,0 +1,26 @@
+[package]
+name = "renew"
+version = "0.1.0"
+edition = "2024"
+description = "What the small apps share for new versions: looking, getting, checking, and putting one in place"
+license = "MIT"
+
+[features]
+# For trying a whole update with a made-up release on this PC: see docs in src/lib.rs. Never in the real program.
+trial = []
+# For the tests and pictures of an app: a release that nobody made.
+pretend = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Antimalware", "Win32_System_LibraryLoader", "Win32_System_Threading",
+  "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[[test]]
+name = "whole"
+harness = false

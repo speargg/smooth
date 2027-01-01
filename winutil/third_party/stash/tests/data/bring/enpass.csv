@@ -1,0 +1,11 @@
+"Site 0","Username","sam0","*Password","comma, ""quote"" and \back\slash\","Website","https://site0.example.com/login","ADDITIONAL DETAILS","","One-time code","otpauth://totp/Whatever:else?secret=JBSWY3DPEHPK3PXP&issuer=Whatever&algorithm=SHA256&digits=8&period=60","First line, with a comma
+second ""line"""
+"Site 1","Username","sam1","*Password","  spaces either end  ","Website","https://site1.example.com/login","ADDITIONAL DETAILS","","One-time code",""
+"Site 2","Username","sam2","*Password","two
+lines and a	tab","Website","https://site2.example.com/login","ADDITIONAL DETAILS","","One-time code",""
+"Site 3","Username","sam3","*Password","&amp; & <b> &lt;","Website","https://site3.example.com/login","ADDITIONAL DETAILS","","One-time code",""
+"Site 4","Username","sam4","*Password","'=@+;:|~#","Website","https://site4.example.com/login","ADDITIONAL DETAILS","","One-time code",""
+"Site 5","Username","sam5","*Password","日本語🔑ñ","Website","https://site5.example.com/login","ADDITIONAL DETAILS","","One-time code",""
+"Site 6","Username","sam6","*Password","""","Website","https://site6.example.com/login","ADDITIONAL DETAILS","","One-time code",""
+"Site 7","Username","sam7","*Password","@at 'first","Website","https://site7.example.com/login","ADDITIONAL DETAILS","","One-time code",""
+"Visa","Cardholder","Sam","*Number","4242","*CVC","123"

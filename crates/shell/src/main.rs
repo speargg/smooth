@@ -21,6 +21,7 @@ mod take;
 mod ui;
 mod uia;
 mod update;
+mod vault;
 mod views;
 mod win;
 

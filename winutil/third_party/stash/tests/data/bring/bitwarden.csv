@@ -1,0 +1,13 @@
+folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp
+Work/Servers,,login,Site 0,"First line, with a comma
+second ""line""",,0,https://site0.example.com/login,sam0,"comma, ""quote"" and \back\slash\",otpauth://totp/Whatever:else?secret=JBSWY3DPEHPK3PXP&issuer=Whatever&algorithm=SHA256&digits=8&period=60
+Work/Servers,,login,Site 1,,,0,https://site1.example.com/login,sam1,  spaces either end  ,
+Work/Servers,,login,Site 2,,,0,https://site2.example.com/login,sam2,"two
+lines and a	tab",
+Work/Servers,,login,Site 3,,,0,https://site3.example.com/login,sam3,&amp; & <b> &lt;,
+Work/Servers,,login,Site 4,,,0,https://site4.example.com/login,sam4,'=@+;:|~#,
+Work/Servers,,login,Site 5,,,0,https://site5.example.com/login,sam5,日本語🔑ñ,
+Work/Servers,,login,Site 6,,,0,https://site6.example.com/login,sam6,"""",
+Work/Servers,,login,Site 7,,,0,https://site7.example.com/login,sam7,@at 'first,
+,,note,A note,Some text,PIN: 1234,0,,,,
+,,login,Two places,,,0,"https://a.example.com,https://b.example.com/?x=1",sam,pw,

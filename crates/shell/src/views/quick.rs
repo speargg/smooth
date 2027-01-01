@@ -980,12 +980,6 @@ fn mix_slider(ui: &mut Ui, mut line: Rect, label: &str, v: f32, muted: bool, act
     let x = line.x + 7. + (line.w - 14.) * v;
     ui.p.fill(rect(line.x, line.cy() - 2.5, line.w, 5.), 2.5, c.track);
     ui.p.fill(rect(line.x, line.cy() - 2.5, x - line.x, 5.), 2.5, if muted { c.faint } else { smooth_core::color::rgb(0x508ef6) });
-    if let Slide::App(exe) = &action {
-        let peak = ui.st.sound.peaks.get(exe).copied().unwrap_or_default() as f32 / 100.;
-        if peak > 0. && !muted {
-            ui.p.fill(rect(line.x, line.cy() - 1.5, (x - line.x) * peak, 3.), 1.5, smooth_core::color::rgb(0x6aefbc));
-        }
-    }
     ui.p.circle(x, line.cy() + 1., 8.5, smooth_core::color::Color::BLACK.alpha(0.18));
     ui.p.circle(x, line.cy(), 7.5, smooth_core::color::Color::WHITE);
     let spot = ui.spot(line.center(line.w - 14., 26.), label, 0., Act::Slide(action));

@@ -1,0 +1,13 @@
+type,name,url,autofillUrls,email,username,password,note,totp,createTime,modifyTime,vault
+login,Site 0,https://site0.example.com/login,"[{""url"": ""https://site0.example.com/login"", ""mode"": 0}]",,sam0,"comma, ""quote"" and \back\slash\","First line, with a comma
+second ""line""",otpauth://totp/Whatever:else?secret=JBSWY3DPEHPK3PXP&issuer=Whatever&algorithm=SHA256&digits=8&period=60,1600000000,1700000000,Personal
+login,Site 1,https://site1.example.com/login,"[{""url"": ""https://site1.example.com/login"", ""mode"": 0}]",,sam1,  spaces either end  ,,,1600000000,1700000000,Personal
+login,Site 2,https://site2.example.com/login,"[{""url"": ""https://site2.example.com/login"", ""mode"": 0}]",,sam2,"two
+lines and a	tab",,,1600000000,1700000000,Personal
+login,Site 3,https://site3.example.com/login,"[{""url"": ""https://site3.example.com/login"", ""mode"": 0}]",,sam3,&amp; & <b> &lt;,,,1600000000,1700000000,Personal
+login,Site 4,https://site4.example.com/login,"[{""url"": ""https://site4.example.com/login"", ""mode"": 0}]",,sam4,'=@+;:|~#,,,1600000000,1700000000,Personal
+login,Site 5,https://site5.example.com/login,"[{""url"": ""https://site5.example.com/login"", ""mode"": 0}]",,sam5,日本語🔑ñ,,,1600000000,1700000000,Personal
+login,Site 6,https://site6.example.com/login,"[{""url"": ""https://site6.example.com/login"", ""mode"": 0}]",,sam6,"""",,,1600000000,1700000000,Personal
+login,Site 7,https://site7.example.com/login,"[{""url"": ""https://site7.example.com/login"", ""mode"": 0}]",,sam7,@at 'first,,,1600000000,1700000000,Personal
+creditCard,A card,,,,,,"{""number"":""4242""}",,1600000000,1600000000,Personal
+note,A note,,,,,,Some text,,1600000000,1600000000,Personal

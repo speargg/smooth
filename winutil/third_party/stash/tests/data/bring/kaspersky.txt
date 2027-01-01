@@ -1,0 +1,83 @@
+Websites
+
+Website name: Site 0
+Website URL: https://site0.example.com/login
+Login name: 
+Login: sam0
+Password: comma, "quote" and \back\slash\
+Comment: First line, with a comma
+second "line"
+
+---
+
+Website name: Site 1
+Website URL: https://site1.example.com/login
+Login name: 
+Login: sam1
+Password:   spaces either end  
+Comment: 
+
+---
+
+Website name: Site 3
+Website URL: https://site3.example.com/login
+Login name: 
+Login: sam3
+Password: &amp; & <b> &lt;
+Comment: 
+
+---
+
+Website name: Site 4
+Website URL: https://site4.example.com/login
+Login name: 
+Login: sam4
+Password: '=@+;:|~#
+Comment: 
+
+---
+
+Website name: Site 5
+Website URL: https://site5.example.com/login
+Login name: 
+Login: sam5
+Password: 日本語🔑ñ
+Comment: 
+
+---
+
+Website name: Site 6
+Website URL: https://site6.example.com/login
+Login name: 
+Login: sam6
+Password: "
+Comment: 
+
+---
+
+Website name: Site 7
+Website URL: https://site7.example.com/login
+Login name: 
+Login: sam7
+Password: @at 'first
+Comment: 
+
+---
+
+Applications
+
+Application: An app
+Login name: Me
+Login: sam
+Password: pw
+Comment: 
+
+---
+
+Notes
+
+Name: A note
+Text: line 1
+line 2
+
+---
