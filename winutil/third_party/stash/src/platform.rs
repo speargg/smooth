@@ -305,6 +305,12 @@ mod windows {
         false
     }
 
+    // Keep both the transparent picture and the input layer below the vault.
+    // Smooth raises them repeatedly, including while a settings page is open.
+    pub fn surface() -> Option<isize> {
+        SHELL.get().filter(|shell| shell.window.visible()).map(|shell| shell.window.0)
+    }
+
     pub fn request_slot() -> bool {
         if docked() || !crate::integrated() { return true; }
         if !smooth_settings() { return false; }
@@ -679,6 +685,10 @@ mod windows {
 
         pub fn hide(self) {
             dock(0);
+            self.conceal();
+        }
+
+        pub fn conceal(self) {
             *COMING.lock().unwrap() = None;
             if self.visible() {
                 HIDDEN_AT.store(unsafe { GetTickCount64() }, Relaxed);
@@ -791,19 +801,11 @@ mod windows {
             }
         }
 
-        pub fn follow_slot(self, full: bool) -> Option<(i32,i32)> {
-            let (mut x,mut y,mut w,mut h) = slot()?;
+        pub fn follow_slot(self) -> Option<(i32,i32)> {
+            let (x,y,w,h) = slot()?;
             unsafe {
                 let mut now: RECT = std::mem::zeroed();
                 GetWindowRect(self.hwnd(), &mut now);
-                if !full {
-                    let width = now.right - now.left;
-                    let height = now.bottom - now.top;
-                    x += (w-width)/2;
-                    y += (h-height)/2;
-                    w = width;
-                    h = height;
-                }
                 if (now.left,now.top,now.right-now.left,now.bottom-now.top) != (x,y,w,h) {
                     SetWindowPos(self.hwnd(), HWND_TOPMOST, x,y,w,h, SWP_NOACTIVATE);
                 }
@@ -814,20 +816,24 @@ mod windows {
         /// Turns the popup into an ordinary window in the middle of the screen, for the settings.
         pub fn spread(self) {
             unsafe {
+                if crate::integrated() && slot().is_none() {
+                    self.hide();
+                    return;
+                }
                 SPREAD.store(true, Relaxed);
                 *COMING.lock().unwrap() = None;
                 CENTRED.store(false, Relaxed);
-                self.cloak(true);
-                // The taskbar only looks at what kind of window it is when it appears.
-                ShowWindow(self.hwnd(), SW_HIDE);
                 if docked() {
                     self.ordinary(false);
-                    if self.follow_slot(true).is_none() { return; }
+                    self.cloak(true);
+                    if self.follow_slot().is_none() { self.hide(); return; }
                     ShowWindow(self.hwnd(), SW_SHOW);
                     self.front();
-                    self.uncloak_in(120);
+                    self.uncloak_in(50);
                     return;
                 }
+                self.cloak(true);
+                ShowWindow(self.hwnd(), SW_HIDE);
                 self.ordinary(true);
                 SetWindowPos(self.hwnd(), HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
                 ShowWindow(self.hwnd(), SW_SHOW);
@@ -1106,8 +1112,13 @@ mod windows {
         for _ in 0..100 {
             let hwnd = tray_window();
             if !hwnd.is_null() {
-                let place = if section == 0 { (((x as u32 as u64) << 32) | y as u32 as u64) as isize } else { host };
-                if unsafe { PostMessageW(hwnd, OPEN, 1 + usize::from(section), place) } != 0 {
+                if section != 0 {
+                    let shell = SHELL.get().ok_or("Vault unavailable")?;
+                    (shell.tell)(Event::Section(section, host));
+                    return Ok(());
+                }
+                let place = (((x as u32 as u64) << 32) | y as u32 as u64) as isize;
+                if unsafe { PostMessageW(hwnd, OPEN, 1, place) } != 0 {
                     return Ok(());
                 }
                 break;
@@ -1596,10 +1607,10 @@ mod windows {
                     check(hwnd);
                 }
             }
-            OPEN if (2..=10).contains(&w) => {
-                open(shell, false, false);
+            OPEN if (2..=10).contains(&w) && !crate::integrated() => {
                 (shell.tell)(Event::Section((w - 1) as u8, l));
             }
+            OPEN if w > 1 => {}
             OPEN if w == 1 => {
                 let x = ((l as u64) >> 32) as i32;
                 let y = l as i32;
@@ -2315,6 +2326,7 @@ mod elsewhere {
         Opened,
         /// The same, but with the other button, which shows what else there is to do.
         Menu,
+        Section(u8, isize),
         Settings,
         Closed,
         Beside,
@@ -2333,6 +2345,7 @@ mod elsewhere {
             true
         }
         pub fn hide(self) {}
+        pub fn conceal(self) {}
         pub fn hide_once_drawn(self) {}
         pub fn hide_from_capture(self, _: bool) -> bool {
             false
@@ -2351,6 +2364,7 @@ mod elsewhere {
         eprintln!("{text}");
     }
     pub fn docked() -> bool { false }
+    pub fn dock(_: isize) {}
     pub fn anchor() -> Option<(i32, i32)> {
         None
     }

@@ -3415,7 +3415,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-compose"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "smooth-motion",
  "smooth-shapes",
@@ -3426,7 +3426,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-core"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "miniz_oxide 0.9.1",
  "serde",
@@ -3437,11 +3437,11 @@ dependencies = [
 
 [[package]]
 name = "smooth-motion"
-version = "0.11.3"
+version = "0.11.4"
 
 [[package]]
 name = "smooth-platform"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "serde_json",
  "smooth-core",
@@ -3453,14 +3453,14 @@ dependencies = [
 
 [[package]]
 name = "smooth-shapes"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "smooth-shell"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "serde_json",
  "smooth-compose",
@@ -3477,7 +3477,7 @@ dependencies = [
 
 [[package]]
 name = "smooth-vault"
-version = "0.11.3"
+version = "0.11.4"
 dependencies = [
  "aes",
  "aes-gcm",

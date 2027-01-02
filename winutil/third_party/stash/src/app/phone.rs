@@ -538,7 +538,7 @@ impl App {
     // ------------------------------------------------------------ pages
 
     pub fn phone_section(&mut self, ui: &mut egui::Ui) {
-        pane_title(ui, "Google Drive", "Synchronization");
+        pane_title(ui, "Google Drive", "Sync encrypted passwords and 2FA codes with SpeaR");
         ui.spacing_mut().item_spacing.y = 0.0;
         self.scrolling(ui, "Phone", |app, ui| {
             // While they're locked it can't be told whether that phone is still in step, but there is one.

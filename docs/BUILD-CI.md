@@ -2,7 +2,7 @@
 
 Four jobs run in parallel on native Windows x64. The release build links `smooth-vault` directly into `smooth.exe`. No external vault executable is extracted or downloaded. Lint and tests use the same locked workspace graph. CI omits debug symbols from the test profile and retains assertions. The timings-check and timings-release artifacts contain Cargo reports.
 
-The sessions job builds a separate test harness for the vendored code and runs session, placement and Google request tests. Only the test harness can be reused across source revisions with identical inputs. The downloader validates the workflow, origin, successful main push, archive hash and exact file names. Pull requests compile it from source. Never upload real vaults, OAuth files or tokens.
+The sessions job builds a separate test harness for the vendored code. It checks sessions, placement, Google request formatting, WinUtil navigation and two-way merging of synthetic passwords and 2FA records. The merge test uses encrypted snapshots without contacting Google. Only the test harness can be reused across source revisions with identical inputs. The downloader validates the workflow, origin, successful main push, archive hash and exact file names. Pull requests compile it from source. Never upload real vaults, OAuth files or tokens.
 
 ## Releasing and measuring
 

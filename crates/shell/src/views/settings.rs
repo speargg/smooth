@@ -653,9 +653,9 @@ pub fn reset(p: Page) -> (&'static str, Vec<&'static str>) {
 fn vault_page(l: &mut List) {
     let sections = if smooth_core::i18n::language_code() == "pl" {
         [
-            (5, g::REFRESH, "Dysk Google", "Zaloguj się i synchronizuj"),
-            (1, g::KEY, "Hasła", "Loginy i generator haseł"),
             (2, g::CLOCK, "2FA", "Kody i konta"),
+            (1, g::KEY, "Hasła", "Loginy i generator haseł"),
+            (5, g::REFRESH, "Dysk Google", "Synchronizacja i konto"),
             (4, g::SHIELD, "Bezpieczeństwo", "Odblokowanie i schowek"),
             (3, g::FOLDER, "Grupy", "Porządkowanie wpisów"),
             (6, g::DOWNLOAD, "Kopie zapasowe", "Szyfrowanie i odzyskiwanie"),
@@ -666,9 +666,9 @@ fn vault_page(l: &mut List) {
         ]
     } else {
         [
-            (5, g::REFRESH, "Google Drive", "Sign in and sync"),
-            (1, g::KEY, "Passwords", "Logins and generator"),
             (2, g::CLOCK, "2FA", "Codes and accounts"),
+            (1, g::KEY, "Passwords", "Logins and generator"),
+            (5, g::REFRESH, "Google Drive", "Account and sync"),
             (4, g::SHIELD, "Security", "Unlock session and clipboard"),
             (3, g::FOLDER, "Groups", "Organize entries"),
             (6, g::DOWNLOAD, "Backups", "Encrypted copies and recovery"),
@@ -1829,6 +1829,7 @@ mod tests {
         });
         let mut ids: Vec<_> = view.spots.iter().filter_map(|b| if let Act::Vault(id) = b.act { Some(id) } else { None }).collect();
         assert!(view.spots.iter().any(|b| b.label == "Google Drive" && matches!(b.act, Act::Vault(5))));
+        assert_eq!(&ids[..2], &[2, 1]);
         ids.sort_unstable();
         assert_eq!(ids, (0..10).collect::<Vec<_>>());
         assert!(view.spots.iter().any(|b| b.label == tr("Pin to the bar")));

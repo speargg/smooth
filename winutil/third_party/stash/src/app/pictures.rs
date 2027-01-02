@@ -343,6 +343,7 @@ fn only_the_question() {
 #[test]
 #[ignore = "CI visual comparison"]
 fn stash_gallery() {
+    crate::TEST_HOST.set(true);
     let dir = PathBuf::from(std::env::var_os("STASH_PICTURES").unwrap());
     std::fs::create_dir_all(&dir).unwrap();
     let save = |name: &str, s: &Screen| {
@@ -369,4 +370,5 @@ fn stash_gallery() {
     blank.app.go(Page::Locked);
     blank.wait(4);
     save("locked", &blank);
+    crate::TEST_HOST.set(false);
 }

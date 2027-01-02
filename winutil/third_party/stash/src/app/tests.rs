@@ -115,7 +115,10 @@ impl Screen {
     }
 
     pub fn size(&self) -> Vec2 {
-        if self.app.in_settings { settings::SIZE.min(vec2(settings::SIZE.x, self.high)) } else { vec2(WIDTH, 620.0) }
+        if self.app.in_settings || self.app.destination.is_some() {
+            let width = if crate::integrated() { settings::SIZE.x - 192.0 } else { settings::SIZE.x };
+            vec2(width, settings::SIZE.y.min(self.high))
+        } else { vec2(WIDTH, 620.0) }
     }
 
     /// Turns the wheel over the middle of the page.
@@ -2980,6 +2983,64 @@ fn a_new_version_waits_and_finds_it_locked() {
 }
 
 #[cfg(windows)]
+#[test]
+fn smooth_sections_return_to_quick_tabs() {
+    crate::TEST_HOST.set(true);
+    let mut s = some();
+    for (id, section) in [(5, Section::Phone), (1, Section::Passwords), (2, Section::Codes),
+        (3, Section::Groups), (4, Section::Security), (6, Section::Import),
+        (7, Section::General), (8, Section::Popup), (9, Section::About)] {
+        s.tell.send(Event::Section(id, 1)).unwrap();
+        s.wait(4);
+        assert!(s.app.in_settings && s.app.section == section && matches!(s.app.page, Page::Settings), "section {id}");
+        if id == 5 { assert!(s.sees("Google Drive")); }
+        s.app.detach_settings();
+        s.app.leave();
+        s.tell.send(Event::Opened).unwrap();
+        s.wait(4);
+        assert!(matches!(s.app.page, Page::List) && !s.app.in_settings);
+        assert!(s.sees("2FA") && s.sees("Passwords") && !s.sees("Google Drive"));
+    }
+    s.click("2FA");
+    assert!(s.app.seen() == Tab::Codes);
+    s.click("Passwords");
+    assert!(s.app.seen() == Tab::Passwords);
+    s.app.lock_up(true);
+    s.tell.send(Event::Section(5, 1)).unwrap();
+    s.wait(4);
+    assert!(s.app.destination == Some(Section::Phone) && matches!(s.app.page, Page::Locked));
+    s.tell.send(Event::Opened).unwrap();
+    s.wait(4);
+    assert!(s.app.destination.is_none() && !s.sees("Google Drive"));
+    crate::TEST_HOST.set(false);
+}
+
+#[test]
+fn smooth_drive_shared_lists() {
+    use stash::drive::{connect, merge};
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    let salt = URL_SAFE_NO_PAD.encode([7; 32]);
+    let mut phone = connect(&salt, "fixture only", &[]).unwrap();
+    let mut contents = Contents::default();
+    contents.accounts.push(code("Example", "Mobile", "JBSWY3DPEHPK3PXP"));
+    let mut passwords = Passwords::default();
+    passwords.logins.push(login("Example", "Mobile", "fixture"));
+    let t = 1_800_000_000_000;
+    let remote = merge(&mut phone, &mut contents, &mut passwords, &[], false, t).unwrap().letter.unwrap();
+    let mut desktop = connect(&salt, "fixture only", std::slice::from_ref(&remote)).unwrap();
+    let mut s = empty();
+    let app = &mut s.app;
+    let reply = merge(&mut desktop, &mut app.contents, app.passwords.as_mut().unwrap(), std::slice::from_ref(&remote), false, t+1000).unwrap().letter.unwrap();
+    app.rebuild();
+    assert!(app.rows.iter().any(|row| row.code.is_some()));
+    assert_eq!(app.logins()[0].password.as_str(), "fixture");
+    app.passwords.as_mut().unwrap().logins[0].set_password(Zeroizing::new("edited".into()), t/1000+2);
+    let sent = merge(&mut desktop, &mut app.contents, app.passwords.as_mut().unwrap(), &[remote.clone(), reply], true, t+2000).unwrap().letter.unwrap();
+    merge(&mut phone, &mut contents, &mut passwords, &[sent, remote], true, t+3000).unwrap();
+    assert_eq!(passwords.logins[0].password.as_str(), "edited");
+    assert_eq!(contents.accounts.len(), 1);
+}
+
 #[test]
 fn smooth_embedded_editor_and_google() {
     crate::TEST_HOST.set(true);

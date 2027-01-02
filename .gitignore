@@ -1,3 +1,4 @@
 /target/
+/winutil/third_party/stash/target/
 *.pdb
 /out/

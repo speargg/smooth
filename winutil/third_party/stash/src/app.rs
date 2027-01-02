@@ -1251,7 +1251,7 @@ impl App {
     fn scan_screen(&mut self, ctx: &egui::Context) {
         let (send, receive) = mpsc::channel();
         let (window, ctx) = (self.window, ctx.clone());
-        window.hide();
+        window.conceal();
         std::thread::spawn(move || {
             // Long enough for whatever was underneath to be drawn again.
             std::thread::sleep(Duration::from_millis(300));
@@ -1459,7 +1459,6 @@ impl App {
 
     // ------------------------------------------------------------ what happens around the popup
 
-    #[cfg(all(windows, not(test)))]
     fn route_stash(&mut self, id: u8) {
         let section = match id {
             1 => Section::Passwords,
@@ -1474,7 +1473,10 @@ impl App {
             _ => return,
         };
         if self.lock.is_some() { self.open_settings(section); }
-        else { self.destination = Some(section); }
+        else {
+            self.destination = Some(section);
+            self.window.spread();
+        }
     }
 
     fn take_events(&mut self) {
@@ -1486,7 +1488,8 @@ impl App {
         self.hear_logos();
         while let Ok(event) = self.events.try_recv() {
             match event {
-                Event::Opened | Event::Menu => {
+                Event::Opened | Event::Menu | Event::Section(_, _) => {
+                    self.destination = None;
                     self.resume_session();
                     self.tell_phone();
                     self.stop_asking();
@@ -1500,26 +1503,8 @@ impl App {
                     if !matches!(self.page, Page::Setup) {
                         self.forget_typed();
                     }
-                    if std::mem::take(&mut self.in_settings) {
-                        self.keep_group();
-                        self.query.clear();
-                        match std::mem::replace(&mut self.page, Page::List) {
-                            Page::Import(step) if step.waiting() => {
-                                self.waiting_import = Some(step);
-                                self.cut_short = Some("Your import is still waiting in the settings.");
-                            }
-                            // This one has been opened, and what's in it isn't kept in the open.
-                            Page::Import(step) if step.unfinished() => self.cut_short = Some("The import wasn't finished, so nothing was added."),
-                            mut page => {
-                                if let Page::Entry(draft) = &mut page {
-                                    draft.put_aside();
-                                }
-                                if let Page::Group { at: Some(at), group } = &page {
-                                    self.keep_members(*at, group);
-                                }
-                                self.unfinished = self.changed(&page).then_some(page);
-                            }
-                        }
+                    self.detach_settings();
+                    if crate::integrated() && self.lock.is_some() {
                         self.go(Page::List);
                     }
                     (self.opened, self.had_focus) = (Instant::now(), false);
@@ -1537,12 +1522,14 @@ impl App {
                     }
                     self.fresh = true;
                     self.menu = event == Event::Menu;
+                    if let Event::Section(id, host) = event {
+                        platform::dock(host);
+                        self.route_stash(id);
+                    }
                     if let Some(cut) = self.cut_short.take() {
                         self.tell(cut.into(), false, None, Duration::from_secs(12));
                     }
                 }
-                #[cfg(all(windows, not(test)))]
-                Event::Section(id, host) => { platform::dock(host); self.route_stash(id); },
                 #[cfg(all(windows, not(test)))]
                 Event::Back => {
                     if !self.in_settings {
@@ -1802,20 +1789,43 @@ impl eframe::App for App {
 }
 
 impl App {
+    // Both closing WinUtil and opening the quick panel must retire the detail
+    // page. Dropping only in_settings used to draw Page::Settings at popup width.
+    fn detach_settings(&mut self) {
+        if !std::mem::take(&mut self.in_settings) { return; }
+        self.keep_group();
+        self.query.clear();
+        match std::mem::replace(&mut self.page, Page::List) {
+            Page::Import(step) if step.waiting() => {
+                self.waiting_import = Some(step);
+                self.cut_short = Some("Your import is still waiting in the settings.");
+            }
+            Page::Import(step) if step.unfinished() => self.cut_short = Some("The import wasn't finished, so nothing was added."),
+            mut page => {
+                if let Page::Entry(draft) = &mut page { draft.put_aside(); }
+                if let Page::Group { at: Some(at), group } = &page { self.keep_members(*at, group); }
+                self.unfinished = self.changed(&page).then_some(page);
+            }
+        }
+        self.go(self.front());
+    }
+
     fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         #[cfg(all(windows, not(test)))]
+        if crate::integrated() && (self.in_settings || self.destination.is_some()) && !platform::docked() {
+            self.detach_settings();
+            self.leave();
+            return;
+        }
+        #[cfg(all(windows, not(test)))]
         if platform::docked() {
-            let Some((w, h)) = self.window.follow_slot(self.in_settings) else {
-                if self.in_settings {
-                    self.keep_group();
-                    self.unfinished = self.changed(&self.page).then(|| std::mem::replace(&mut self.page, Page::List));
-                    self.in_settings = false;
-                }
+            let Some((w, h)) = self.window.follow_slot() else {
+                self.detach_settings();
                 self.leave();
                 return;
             };
-            if self.in_settings {
+            if self.in_settings || self.destination.is_some() {
                 let native = ctx.native_pixels_per_point().unwrap_or(1.0);
                 let zoom = (w as f32 / (settings::SIZE.x - 192.0)).min(h as f32 / settings::SIZE.y) / native;
                 if (ctx.zoom_factor() - zoom).abs() > 0.005 {
@@ -1823,8 +1833,8 @@ impl App {
                 }
             }
             ctx.request_repaint_after(Duration::from_millis(40));
-        } else if (ctx.zoom_factor() - 1.0).abs() > 0.005 {
-            ctx.set_zoom_factor(1.0);
+        } else if (ctx.zoom_factor() - self.settings.size.times()).abs() > 0.005 {
+            ctx.set_zoom_factor(self.settings.size.times());
         }
         let palette = look();
         let key = egui::Id::unique("Smooth palette");
@@ -1837,6 +1847,22 @@ impl App {
         self.cover_again(&ctx);
         self.unseen_code(&ctx);
         let look = look();
+        if self.destination.is_some() {
+            // Unlock and setup occupy the same WinUtil surface as the requested
+            // page. Leave no clickable tiles behind a floating password box.
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(look.panel)).show(ui, |ui| {
+                let area = ui.max_rect();
+                let width = WIDTH.min(area.width());
+                let top = if matches!(self.page, Page::Locked) { area.height() * 0.20 } else { 20.0 };
+                let form = Rect::from_min_size(egui::pos2(area.center().x - width / 2.0, area.top() + top), vec2(width, area.height() - top));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(form), |ui| {
+                    if self.sheet.is_some() { self.sheet_page(ui); } else { self.page(ui); }
+                    self.draw_note(ui);
+                });
+            });
+            self.draw_again(&ctx);
+            return;
+        }
         if self.in_settings {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(look.panel)).show(ui, |ui| self.settings_window(ui));
             // It may just have been closed.

@@ -3,6 +3,12 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.11.4
+
+- The Stash icon opens the quick panel with larger 2FA and Passwords tabs, even after you close Google Drive settings.
+- WinUtil opens vault sections directly. Unlocking stays inside the selected page, and Smooth keeps forms above the module cards so clicks reach the right controls.
+- Google Drive settings show the connected account, last sync and local entry counts. Use Sync now to check for changes. A healthy connection no longer asks you to sign in again.
+
 ## 0.11.3
 
 - Stash now runs inside Smooth. Smooth removes verified copies of the old bundled Stash.exe and its separate startup entry. Saved passwords, settings and backups stay in place.

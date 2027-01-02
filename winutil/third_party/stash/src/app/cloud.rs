@@ -175,15 +175,23 @@ impl App {
             let when = if value.link.last == 0 { "Waiting for first sync".to_string() } else {
                 format!("Last sync {} {:02}:{:02}", vault::date(last), last / 3600 % 24, last / 60 % 60)
             };
-            card(ui, |ui| entry(ui, &value.link.email, &when, End::Nothing));
+            card(ui, |ui| {
+                entry(ui, &value.link.email, &when, End::Nothing);
+                settings::rule(ui);
+                let counts = format!("{} passwords   ·   {} 2FA accounts", self.logins().len(), self.contents.accounts.len());
+                entry(ui, "On this device", &counts, End::Nothing);
+            });
+            ui.add_space(12.0);
         }
         if !self.cloud.blocked && !busy {
-            if linked && card(ui, |ui| entry(ui, "Sync now", "Check for changes", End::Button("Retry")).clicked) {
+            if linked && self.cloud.pending.is_none() && card(ui, |ui| entry(ui, "Automatic sync", "Check every minute while unlocked", End::Button("Sync now")).clicked) {
                 self.cloud.due = true;
+                ui.ctx().request_repaint();
             }
+            let retry = linked && !self.cloud.status.is_empty() && self.cloud.status != "Synced";
+            if retry { ui.add_space(8.0); }
             let title = if linked { "Reconnect Google account" } else { "Continue with Google" };
-            if card(ui, |ui| entry(ui, title, "Encrypted Stash data on Google Drive", End::Button("Sign in")).clicked) {
-                self.cloud.pending = None;
+            if (!linked || retry) && self.cloud.pending.is_none() && card(ui, |ui| entry(ui, title, "Use the same account as in SpeaR", End::Button("Sign in")).clicked) {
                 self.read_cloud(true, false);
             }
             if !linked && self.cloud.pending.is_none() && !self.cloud.status.is_empty()
@@ -201,8 +209,9 @@ impl App {
             }
         }
         if busy { ui.ctx().request_repaint_after(Duration::from_millis(250)); }
-        remark(ui, &self.cloud.status);
-        if !busy && (linked || self.cloud.blocked) && card(ui, |ui| entry(ui, "Disconnect", "Keep both vaults and lock", End::Button("Disconnect")).clicked) {
+        if !self.cloud.status.is_empty() { remark(ui, &self.cloud.status); }
+        ui.add_space(16.0);
+        if !busy && (linked || self.cloud.blocked) && card(ui, |ui| entry(ui, "Google account", "Keep both vaults and lock this device", End::Button("Disconnect")).clicked) {
             match std::fs::remove_file(self.folder.join(FILE)) {
                 Ok(()) => { self.cloud = Cloud::default(); self.lock_now(); }
                 Err(_) => self.cloud.status = "Unable to remove the local link.".into(),

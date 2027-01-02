@@ -583,7 +583,7 @@ pub fn raise(h: isize) {
     unsafe {
         // The picture of what is being dragged stays above us. Behind one that is not topmost we would not be either.
         let top = |w: &HWND| IsWindowVisible(*w).as_bool() && GetWindowLongW(*w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
-        let after = FindWindowW(w!("SysDragImage"), None).ok().filter(top).unwrap_or(HWND_TOPMOST);
+        let after = smooth_vault::surface().map(hwnd).filter(top).or_else(|| FindWindowW(w!("SysDragImage"), None).ok().filter(top)).unwrap_or(HWND_TOPMOST);
         let _ = SetWindowPos(hwnd(h), Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 }

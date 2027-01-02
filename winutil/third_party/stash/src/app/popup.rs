@@ -165,20 +165,21 @@ impl App {
     /// The two titles, and the buttons beside them.
     fn head(&mut self, ui: &egui::Ui, sheet: Rect, seen: Tab) {
         let middle = sheet.min.y + HEAD / 2.0;
-        let mut x = sheet.min.x + 16.0;
+        let mut x = sheet.min.x + SIDE;
         let mut pressed = None;
         for (tab, name) in [(Tab::Codes, "2FA"), (Tab::Passwords, "Passwords")] {
             let on = motion::turn(ui.ctx(), Id::unique(("title", name)), seen == tab, motion::SMOOTH);
             let text = ui.painter().layout_no_wrap(name.to_owned(), bold(15.0), Color32::PLACEHOLDER);
-            let rect = Rect::from_min_size(pos2(x, middle - text.size().y / 2.0), text.size());
-            let answer = ui.interact(rect.expand2(vec2(6.0, 9.0)), Id::unique(("press title", name)), Sense::click());
+            let rect = Rect::from_min_size(pos2(x, middle - 16.0), vec2(text.size().x + 26.0, 32.0));
+            let answer = ui.interact(rect, Id::unique(("press title", name)), Sense::click());
             answer.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, seen == tab, name));
-            let ink = crate::app::look().quiet.lerp_to_gamma(look().quiet, tiles::over(ui, &answer)).lerp_to_gamma(look().text, on);
-            settings::ring(ui, rect.expand2(vec2(6.0, 4.0)), 8, &answer, look().text);
-            let indicator = Rect::from_center_size(rect.center_bottom() + vec2(0.0, 5.0), vec2(18.0, 3.0));
-            ui.painter().rect_filled(indicator, 1.5, look().accent.gamma_multiply(on));
-            x = rect.max.x + 18.0;
-            ui.painter().galley(rect.min, text, ink);
+            let hover = tiles::over(ui, &answer);
+            let ink = look().quiet.lerp_to_gamma(look().text, hover).lerp_to_gamma(look().on_accent, on);
+            let fill = look().panel.lerp_to_gamma(look().raised, hover).lerp_to_gamma(look().accent, on);
+            ui.painter().rect_filled(rect, 10.0, fill);
+            settings::ring(ui, rect, 10, &answer, look().text);
+            x = rect.max.x + 4.0;
+            ui.painter().galley(rect.center() - text.size() * 0.5, text, ink);
             if answer.clicked() && seen != tab {
                 pressed = Some(tab);
             }

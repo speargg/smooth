@@ -30,7 +30,7 @@ use eframe::egui;
 use stash::NAME;
 pub use app::set_theme;
 #[cfg(all(windows, not(test)))]
-pub use platform::{set_slot, navigate_back};
+pub use platform::{set_slot, navigate_back, surface};
 
 #[global_allocator]
 static MEMORY: wiping::Wiping = wiping::Wiping(std::alloc::System);
