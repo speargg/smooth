@@ -436,6 +436,7 @@ pub struct App {
     fresh: bool,
     /// Goes up with every page that's opened, for what mustn't be remembered from the last one.
     visit: u32,
+    searching: bool,
     query: String,
     selected: usize,
     /// How far the list has been scrolled, in rows.
@@ -618,6 +619,7 @@ impl App {
             moved: false,
             fresh: true,
             visit: 0,
+            searching: false,
             query: String::new(),
             selected: 0,
             scrolled: 0,
@@ -1088,6 +1090,7 @@ impl App {
     }
 
     fn leave(&mut self) {
+        self.searching = false;
         self.destination = None;
         self.stop_asking();
         self.forget_typed();
@@ -1489,6 +1492,7 @@ impl App {
         while let Ok(event) = self.events.try_recv() {
             match event {
                 Event::Opened | Event::Menu | Event::Section(_, _) => {
+                    self.searching = false;
                     self.destination = None;
                     self.resume_session();
                     self.tell_phone();
@@ -2450,6 +2454,10 @@ impl App {
             return None;
         }
         if pressed(Modifiers::NONE, Key::Escape) {
+            if crate::integrated() && self.searching && !self.unlocking() {
+                self.close_search();
+                return None;
+            }
             if self.query.is_empty() {
                 self.leave();
             }

@@ -6,6 +6,7 @@ those who use Smooth: what they will notice, in plain words.
 ## 0.11.4
 
 - The Stash icon opens the quick panel with larger 2FA and Passwords tabs, even after you close Google Drive settings.
+- Click the magnifying glass or start typing to search. Press Escape to return to the full list. The + button adds an entry.
 - WinUtil opens vault sections directly. Unlocking stays inside the selected page, and Smooth keeps forms above the module cards so clicks reach the right controls.
 - Google Drive settings show the connected account, last sync and local entry counts. Use Sync now to check for changes. A healthy connection no longer asks you to sign in again.
 

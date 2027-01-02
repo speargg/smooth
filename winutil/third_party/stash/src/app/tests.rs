@@ -2984,6 +2984,33 @@ fn a_new_version_waits_and_finds_it_locked() {
 
 #[cfg(windows)]
 #[test]
+fn smooth_quick_search() {
+    crate::TEST_HOST.set(true);
+    let mut s = some();
+    let height = s.app.size.y;
+    assert!(!s.app.searching && !s.sees("Search"));
+    s.click("Search");
+    s.wait(3);
+    assert!(s.app.searching && s.sees("Search") && s.app.size.y > height);
+    s.write("git");
+    assert_eq!(s.app.query, "git");
+    s.keys(&[Key::Escape]);
+    assert!(!s.app.searching && s.app.query.is_empty());
+    s.write("disc");
+    assert!(s.app.searching && s.app.query == "disc");
+    s.click("Close search");
+    assert!(!s.app.searching && s.app.query.is_empty());
+    s.click("2FA");
+    s.click("Search");
+    s.write("git");
+    assert_eq!(s.app.query, "git");
+    s.event(Event::Closed);
+    s.event(Event::Opened);
+    assert!(!s.app.searching && s.app.query.is_empty());
+    crate::TEST_HOST.set(false);
+}
+
+#[test]
 fn smooth_sections_return_to_quick_tabs() {
     crate::TEST_HOST.set(true);
     let mut s = some();

@@ -355,6 +355,10 @@ fn stash_gallery() {
     list.click("2FA");
     list.wait(4);
     save("codes", &list);
+    list.click("Search");
+    list.wait(4);
+    save("search", &list);
+    list.click("Close search");
     let mut blank = tests::empty();
     blank.wait(4);
     save("empty", &blank);

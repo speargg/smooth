@@ -67,6 +67,11 @@ impl Plan {
             lines.push((down, high));
             down += high + between;
         }
+        // The compact list ends at its last complete row. No partial code or
+        // tile peeks out where the floating search bar used to cover it.
+        let view = if crate::integrated() {
+            lines.iter().map(|(top, high)| top + high).take_while(|bottom| *bottom <= view).last().unwrap_or(view)
+        } else { view };
         Self { kind, count, lines, view }
     }
 
@@ -151,7 +156,7 @@ impl App {
     /// A small button in the top right corner, that's only a drawing.
     pub(super) fn corner_button(ui: &egui::Ui, middle: Pos2, name: &str, draw: impl FnOnce(&Painter, Rect, Color32, f32)) -> bool {
         let rect = Rect::from_center_size(middle, Vec2::splat(30.0));
-        let answer = ui.interact(rect, Id::unique(("corner", middle.x > WIDTH - 40.0, name.len())), Sense::click());
+        let answer = ui.interact(rect, Id::unique(("corner", name)), Sense::click());
         answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
         let lit = tiles::over(ui, &answer);
         ui.painter().rect_filled(rect.shrink(1.0), CornerRadius::same(8), crate::app::overlay_ink((lit * 20.0) as u8));
@@ -170,7 +175,7 @@ impl App {
         for (tab, name) in [(Tab::Codes, "2FA"), (Tab::Passwords, "Passwords")] {
             let on = motion::turn(ui.ctx(), Id::unique(("title", name)), seen == tab, motion::SMOOTH);
             let text = ui.painter().layout_no_wrap(name.to_owned(), bold(15.0), Color32::PLACEHOLDER);
-            let rect = Rect::from_min_size(pos2(x, middle - 16.0), vec2(text.size().x + 26.0, 32.0));
+            let rect = Rect::from_min_size(pos2(x, middle - 16.0), vec2(text.size().x + 20.0, 32.0));
             let answer = ui.interact(rect, Id::unique(("press title", name)), Sense::click());
             answer.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, seen == tab, name));
             let hover = tiles::over(ui, &answer);
@@ -195,8 +200,29 @@ impl App {
             self.open_settings(Section::General);
             return;
         }
+        if crate::integrated() && !self.unlocking() && (self.has_passwords() || !self.contents.accounts.is_empty()) {
+            let open = self.searching;
+            let label = if open { "Close search" } else { "Search" };
+            let tools = if seen == Tab::Passwords && !self.logins().is_empty() { 62.0 } else { 31.0 };
+            if Self::corner_button(ui, pos2(right - tools, middle), label, |p, r, ink, _| {
+                glyph(p, if open { Glyph::Cross } else { Glyph::Find }, r, ink);
+            }) {
+                if open { self.close_search(); } else {
+                    self.searching = true;
+                    self.fresh = true;
+                    ui.ctx().request_repaint();
+                }
+                return;
+            }
+            let codes = seen == Tab::Codes;
+            if !open && Self::corner_button(ui, pos2(right - tools - 31.0, middle), if codes { "Add a code" } else { "Add a password" },
+                |p, r, _, _| sign(p, Sign::Plus, r, look().accent, 0.0)) {
+                self.add_one(codes);
+                return;
+            }
+        }
         let there = motion::turn(ui.ctx(), Id::unique("changes look"), seen == Tab::Passwords && !self.logins().is_empty(), motion::QUICK);
-        if there > 0.0 {
+        if there > 0.0 && seen == Tab::Passwords && !self.logins().is_empty() {
             let tiles = self.settings.tiles;
             let draw = |painter: &Painter, spot: Rect, ink: Color32, _| if tiles { glyph(painter, Glyph::Rows, spot, ink.gamma_multiply(there)) } else { four(painter, spot, ink.gamma_multiply(there)) };
             if Self::corner_button(ui, pos2(right - 31.0, middle), if tiles { "Show as a list" } else { "Show as tiles" }, draw) && there == 1.0 {
@@ -270,12 +296,29 @@ impl App {
         codes.tall().max(logins.tall()).min(self.view())
     }
 
+    pub(super) fn close_search(&mut self) {
+        self.searching = false;
+        self.query.clear();
+        self.group = None;
+        self.declined.clear();
+        self.code_next = None;
+        self.ctx.memory_mut(|m| m.surrender_focus(Id::unique("search")));
+        (self.selected, self.scrolled, self.moved) = (0, 0, true);
+    }
+
     pub fn list_page(&mut self, ui: &mut egui::Ui) {
         let sheet = Rect::from_min_size(ui.cursor().min - Vec2::splat(MARGIN), vec2(WIDTH, 0.0));
         let within = self.group;
         let shown = self.shown();
         let seen = self.seen();
         let unlocking = self.unlocking();
+        if crate::integrated() && !unlocking && !self.searching && (self.has_passwords() || !self.contents.accounts.is_empty()) {
+            let typed = ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(t) | egui::Event::Paste(t) if !t.is_empty())));
+            if typed || self.group.is_some() || !self.query.is_empty() || ui.input_mut(|i| i.consume_key(Modifiers::CTRL, Key::F)) {
+                self.searching = true;
+                self.fresh = true;
+            }
+        }
         let enter = self.keys(ui, &shown);
         if self.moved || self.in_settings {
             return;
@@ -284,7 +327,11 @@ impl App {
         if self.moved || self.in_settings {
             return;
         }
-        let top = sheet.min.y + HEAD;
+        let compact = crate::integrated();
+        let expanded = self.searching && !unlocking && (self.has_passwords() || !self.contents.accounts.is_empty());
+        let reveal = motion::turn(ui.ctx(), Id::unique("quick search"), expanded, motion::QUICK);
+        let offset = if compact { motion::near(ui.ctx(), reveal * (BAR + SIDE)) } else { 0.0 };
+        let top = sheet.min.y + HEAD + offset;
         let inside = Rect::from_min_max(pos2(sheet.min.x + SIDE, top), pos2(sheet.max.x - SIDE, f32::INFINITY));
         let resting = self.query.trim().is_empty() && self.group.is_none() && self.wants_code().is_none();
         let nothing = !self.has_passwords() && self.contents.accounts.is_empty();
@@ -310,7 +357,7 @@ impl App {
         }
         self.selected = self.selected.min(shown.len().saturating_sub(1));
 
-        let mut body = if resting { self.at_rest() } else { plan.tall().min(plan.view) };
+        let mut body = if resting && (!compact || shown.is_empty()) { self.at_rest() } else { plan.tall().min(plan.view) };
         // What there is besides the list goes under it.
         let start = top + if shown.is_empty() { 0.0 } else { body + 4.0 };
         let mut under = ui.new_child(egui::UiBuilder::new().max_rect(inside.with_min_y(start)));
@@ -324,21 +371,28 @@ impl App {
         } else if extra > 0.0 {
             body += 4.0 + extra;
         }
-        let bottom = top + body + if nothing { SIDE } else { FOOT };
-        let under_glass = extra <= 0.0;
+        let bottom = top + body + if nothing || compact { SIDE } else { FOOT };
+        let under_glass = !compact && extra <= 0.0;
         self.took(ui, sheet, bottom);
         let sheet = sheet.with_max_y(bottom);
 
-        let blurs = self.rows(ui, sheet, &shown, &plan, under_glass);
+        let blurs = self.rows(ui, sheet.with_min_y(sheet.min.y + offset), &shown, &plan, under_glass);
         if self.moved || self.in_settings {
             return;
         }
         if nothing {
             return;
         }
-        let bar = Rect::from_min_max(pos2(sheet.min.x + SIDE, bottom - SIDE - BAR), pos2(sheet.max.x - SIDE, bottom - SIDE));
+        let y = if compact { sheet.min.y + HEAD } else { bottom - SIDE - BAR };
+        let bar = Rect::from_min_size(pos2(sheet.min.x + SIDE, y), vec2(sheet.width() - 2.0 * SIDE, BAR));
         let before = self.query.clone();
-        self.bar(ui, bar, &blurs, seen);
+        if !compact {
+            self.bar(ui, bar, &blurs, seen);
+        } else if expanded {
+            let mut field = ui.new_child(egui::UiBuilder::new().max_rect(bar));
+            field.set_clip_rect(ui.clip_rect().intersect(bar.with_max_y(y + offset)));
+            self.bar(&mut field, bar, &[], seen);
+        }
         if self.in_settings {
             return;
         }
