@@ -171,7 +171,7 @@ fn page(t: Tile) -> Act {
         Tile::Vpn => vpn::PAGE,
         Tile::NightLight => "ms-settings:nightlight",
         Tile::DarkMode => "ms-settings:personalization-colors",
-        Tile::Airplane => "ms-settings:network-airplanemode",
+        Tile::Airplane => smooth_platform::net::AIRPLANE_PAGE,
         Tile::Hotspot => smooth_platform::hotspot::PAGE,
         Tile::BatterySaver => "ms-settings:batterysaver",
         Tile::Project => "ms-settings:display",
@@ -360,10 +360,20 @@ fn wide_tile(ui: &mut Ui, r: Rect, t: Tile) {
     let open = |q: Quick| Act::Open(What::Quick(q));
     match t {
         Tile::Network => {
-            let name = if n.name.is_empty() { tr("Not connected") } else { &n.name };
+            let wifi_name = n.wifi_name.as_deref().filter(|s| !s.is_empty());
+            let name = wifi_name.or_else(|| (!n.name.is_empty()).then_some(n.name.as_str())).unwrap_or(tr("Not connected"));
             match n.wifi {
-                Some(on) if n.wireless || n.name.is_empty() => {
-                    wide(ui, r, t, if on { net_glyph(st) } else { g::WIFI[0] }, "Wi-Fi", if on { name } else { tr("Off") }, on, Act::Wifi(!on), Some(open(Quick::Wifi)))
+                Some(on) if n.wireless || wifi_name.is_some() || n.name.is_empty() => {
+                    let glyph = if on {
+                        if n.wireless {
+                            net_glyph(st)
+                        } else {
+                            g::WIFI[n.bars.min(4) as usize]
+                        }
+                    } else {
+                        g::WIFI[0]
+                    };
+                    wide(ui, r, t, glyph, "Wi-Fi", if on { name } else { tr("Off") }, on, Act::Wifi(!on), Some(open(Quick::Wifi)))
                 }
                 w => {
                     let act = if w.is_some() { open(Quick::Wifi) } else { page(t) };
@@ -603,7 +613,8 @@ fn wifi(ui: &mut Ui, mut a: Rect) {
     } else if st.net.networks.is_empty() {
         ui.empty(a, g::WIFI[4], tr("Looking for networks…"), "");
     } else {
-        let more = st.wifi_ask.is_some() as usize + st.net.networks.iter().filter(|w| opened(st, w)).count();
+        let ask = st.wifi_ask.as_deref().is_some_and(|ssid| st.net.networks.iter().any(|w| w.ssid == ssid));
+        let more = ask as usize + st.net.networks.iter().filter(|w| opened(st, w)).count();
         ui.out.body = Some((a, st.net.networks.len() as f32 * 48.0 + more as f32 * 46.0));
     }
 }
@@ -908,12 +919,13 @@ fn sessions(ui: &mut Ui, mut a: Rect) {
         let mut top = r.cut_top(24.0);
         ui.right(&if s.muted { tr("Muted").to_string() } else { percent(s.volume) }, top.cut_right(64.0), 11.5, 400, c.dim);
         ui.text(&name, top, 12.5, 600, c.text);
-        let line = r.cut_top(18.0);
+        // The handle reaches past the end of the line, which leaves it that much room.
+        let line = rect(r.x, r.y, r.w - 3.0, 18.0);
         let v = if s.muted { 0.0 } else { s.volume };
         let b = rect(line.x, line.cy() - 3.0, line.w, 6.0);
         ui.p.fill(b, 3.0, c.track);
         ui.p.fill(rect(b.x, b.y, (b.w * v).max(6.0), 6.0), 3.0, c.accent);
-        ui.p.circle(b.x + 6.0 + (b.w - 12.0) * v, b.cy(), 7.0, c.accent.mix(c.text, 0.35));
+        ui.p.circle(b.x + b.w * v, b.cy(), 7.0, c.accent.mix(c.text, 0.35));
         let s = ui.spot(line, &name, 0.0, Act::Slide(Slide::App(s.exe.clone())));
         s.role = Role::Slider;
         s.glow = None;
@@ -1140,7 +1152,26 @@ pub(super) fn remaining(d: &winutil::Battery) -> String {
 fn last_charge(data: &[winutil::charge::Point]) -> Option<u64> {
     data.iter().enumerate().rev().find(|&(i, p)| p.2 || i > 0 && p.1 >= data[i - 1].1.saturating_add(3)).map(|(_, p)| p.0)
 }
-pub(super) fn history(ui: &mut Ui, mut a: Rect, id: &str) {
+fn charge_parts(st: &State, id: &str) -> Vec<(i32, i32)> {
+    if st.charge_demo && id == "demo2" {
+        vec![(1, 15), (2, 23), (3, 68)]
+    } else {
+        winutil::parts(id)
+    }
+}
+
+fn ear_levels(parts: &[(i32, i32)]) -> String {
+    [(1, "L"), (2, "R")].into_iter().filter_map(|(id, label)| parts.iter().find(|(part, _)| *part == id).map(|(_, p)| format!("{label} {p}%"))).collect::<Vec<_>>().join("   ")
+}
+
+#[test]
+fn earbuds_keep_sides_in_order_and_case_separate() {
+    assert_eq!(ear_levels(&[(2, 95), (3, 68), (1, 96)]), "L 96%   R 95%");
+    assert_eq!(ear_levels(&[(2, 100)]), "R 100%");
+    assert_eq!(ear_levels(&[(3, 68)]), "");
+}
+
+pub(super) fn history(ui: &mut Ui, mut a: Rect, id: &str, in_settings: bool) {
     let c = ui.c;
     ui.plate(a, 14., c.card);
     a = a.inset(14., 9.);
@@ -1174,8 +1205,9 @@ pub(super) fn history(ui: &mut Ui, mut a: Rect, id: &str) {
             buckets[168 - (age * 168 / span) as usize] = Some(p as f32 / 100.);
         }
     }
-    let parts = if ui.st.charge_demo && id == "demo2" { vec![(1, 15), (2, 23), (3, 68)] } else { winutil::parts(id) }
+    let parts = charge_parts(ui.st, id)
         .into_iter()
+        .filter(|(part, _)| in_settings || !matches!(part, 1 | 2))
         .map(|(part, p)| {
             format!(
                 "{} {p}%",
@@ -1252,10 +1284,18 @@ fn charge(ui: &mut Ui, mut a: Rect, key: Option<u64>) {
         ui.icon_button(h.cut_left(31.), g::BACK, tr("Back"), popup(Quick::Charge(None)));
         if let Some(d) = devices.iter().find(|d| device_key(&d.id) == k) {
             ui.p.icon(d.icon, h.cut_left(30.), 18., c.text);
-            ui.right(&pct(d), h.cut_right(64.), 19., 600, color(d));
+            let ears = ear_levels(&charge_parts(st, &d.id));
+            if ears.is_empty() {
+                ui.right(&pct(d), h.cut_right(64.), 19., 600, color(d));
+            } else {
+                let width = ui.p.measure(&ears, 11., 600).max(56.) + 8.;
+                let mut status = h.cut_right(width);
+                ui.right(&pct(d), status.cut_top(23.), 18., 600, color(d));
+                ui.right(&ears, status, 11., 600, c.dim);
+            }
             ui.text(st.receiver_name(d), h, 14., 600, c.text);
             a.cut_top(6.);
-            history(ui, a, &d.id);
+            history(ui, a, &d.id, false);
         } else {
             ui.center(tr("Not connected"), a, 13., 500, c.dim);
         }

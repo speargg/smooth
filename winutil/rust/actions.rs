@@ -1,4 +1,17 @@
 use super::*;
+
+#[test]
+fn volume_preset_replaces_a_pending_binding_without_changing_the_app() {
+    let mut s = Shell { page: AUDIO, edit: 3, ..Default::default() };
+    s.volume.name = "Mystify.exe".into();
+    s.volume.step = 4;
+    s.volume.up = Binding { key: 65, mods: MOD_ALT };
+    unsafe { s.audio_action(10) };
+    assert_eq!(s.edit, 0);
+    assert_eq!((s.volume.name.as_str(), s.volume.step), ("Mystify.exe", 4));
+    assert_eq!(audio::format_key(s.volume.up.mods, s.volume.up.key), "Volume Up");
+    assert_eq!(audio::format_key(s.volume.down.mods, s.volume.down.key), "Volume Down");
+}
 pub(super) fn choose(page: i32, id: i32, options: Vec<String>, index: usize) {
     if !options.is_empty() {
         app::send(Event::Choices(page, id, options, index))
@@ -54,11 +67,18 @@ impl Shell {
     }
     unsafe fn audio_action(&mut self, id: i32) {
         self.commit_step();
+        if matches!(self.edit, 2 | 3) {
+            audio::wu_audio_capture(null_mut());
+            self.edit = 0;
+        }
+        self.audio_status.clear();
         match id {
             1 => self.navigate(AUDIO_LIST),
             2 | 3 => {
                 if audio::wu_audio_capture(self.h) {
                     self.edit = id
+                } else {
+                    self.audio_status = "Could not capture a key. Try Use Volume Up / Down.".into()
                 }
             }
             4 | 6 => {
@@ -80,6 +100,10 @@ impl Shell {
                 self.changed()
             }
             9 => self.navigate(MEDIA_LIST),
+            10 => {
+                self.volume.up = Binding { mods: 0, key: VK_VOLUME_UP.into() };
+                self.volume.down = Binding { mods: 0, key: VK_VOLUME_DOWN.into() };
+            }
             100.. => {
                 let i = (id - 100) as usize;
                 if i < self.extra.profiles.len() {

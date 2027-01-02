@@ -39,6 +39,36 @@ fn small(ui: &egui::Ui, rect: Rect, icon: Glyph, title: &str, about: &str) -> bo
 }
 
 impl App {
+    fn smooth_empty(&mut self, ui: &mut egui::Ui, codes: bool) {
+        let palette = look();
+        let (icon, title, action) = if codes {
+            (Glyph::Clock, "No 2FA accounts yet", "Add a code")
+        } else {
+            (Glyph::Key, "No passwords yet", "Add a password")
+        };
+        let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 144.0), Sense::hover());
+        let center = area.center().x;
+        let badge = pos2(center, area.top() + 26.0);
+        ui.painter().circle_filled(badge, 21.0, palette.panel.lerp_to_gamma(palette.accent, 0.14));
+        settings::glyph(ui.painter(), icon, Rect::from_center_size(badge, Vec2::splat(22.0)), palette.accent);
+        ui.painter().text(pos2(center, area.top() + 65.0), Align2::CENTER_CENTER, title, bold(14.0), palette.text);
+        let actions = |name: &str, primary: bool| {
+            let width = if primary { area.width() * 0.61 } else { area.width() * 0.39 - GAP };
+            let left = if primary { area.left() } else { area.right() - width };
+            let rect = Rect::from_min_size(pos2(left, area.bottom() - 40.0), vec2(width, 38.0));
+            let response = ui.interact(rect, egui::Id::unique(("vault empty", name)), Sense::click());
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+            let (fill, ink) = if primary { (palette.accent, palette.on_accent) } else { (palette.card, palette.text) };
+            let hover = over(ui, &response);
+            ui.painter().rect_filled(rect, 14.0, fill.lerp_to_gamma(ink, hover * 0.09));
+            settings::ring(ui, rect, 14, &response, palette.accent);
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, name, bold(13.0), ink);
+            response.clicked()
+        };
+        if actions(action, true) { self.add_one(codes); }
+        else if actions("Import", false) { self.open_settings(Section::Import); }
+    }
+
     pub fn welcome(&mut self, ui: &mut egui::Ui) {
         let half = (ui.available_width() - GAP) / 2.0;
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), WIDE + GAP + SMALL), Sense::hover());
@@ -55,6 +85,9 @@ impl App {
 
     /// What there is to press on a page of the popup with nothing in it.
     pub fn offers(&mut self, ui: &mut egui::Ui, codes: bool) {
+        if crate::integrated() {
+            return self.smooth_empty(ui, codes);
+        }
         if !self.has_passwords() && self.contents.accounts.is_empty() {
             return self.welcome(ui);
         }

@@ -16,7 +16,7 @@ $results
 if ($LASTEXITCODE -or !($results -match 'test result: ok\. ([5-9]|[1-9]\d+) passed; 0 failed')) {
     throw 'Missing or failed Stash session tests'
 }
-foreach ($case in 'smooth_pin_follows_floating_bar','smooth_google_token_forms','smooth_embedded_editor_and_google','smooth_sections_return_to_quick_tabs','smooth_drive_shared_lists','smooth_quick_search') {
+foreach ($case in 'smooth_pin_follows_floating_bar','smooth_google_token_forms','smooth_embedded_editor_and_google','smooth_sections_return_to_quick_tabs','smooth_drive_shared_lists','smooth_quick_search','smooth_empty_tabs','smooth_popup_fades') {
     $result = & ./verified/session-tests.exe $case | Out-String
     $result
     if ($LASTEXITCODE -or !($result -match 'test result: ok\. 1 passed; 0 failed')) {

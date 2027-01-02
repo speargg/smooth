@@ -1,5 +1,26 @@
 use super::*;
 use windows_sys::Win32::Devices::HumanInterfaceDevice::GUID_DEVINTERFACE_HID;
+#[test]
+fn volume_keys_reach_the_active_audio_field() {
+    unsafe {
+        let h = CreateWindowExW(0, windows_sys::w!("STATIC"), null(), 0, 0, 0, 0, 0, HWND_MESSAGE, null_mut(), null_mut(), null());
+        assert!(!h.is_null());
+        let mut s = Shell { h, page: AUDIO, ..Default::default() };
+        for (field, key) in [(2, VK_VOLUME_UP), (3, VK_VOLUME_DOWN)] {
+            s.edit = field;
+            audio::test_capture_owner(h);
+            assert!(!audio::capture_volume(65));
+            assert!(audio::capture_volume(key));
+            let mut msg: MSG = std::mem::zeroed();
+            assert_ne!(PeekMessageW(&mut msg, h, WM_APP + 20, WM_APP + 20, PM_REMOVE), 0);
+            s.result(msg.message, msg.wParam, msg.lParam);
+            assert_eq!(s.edit, 0);
+            assert!(!audio::capture_volume(key));
+        }
+        assert_eq!((s.volume.up.key, s.volume.down.key), (175, 174));
+        DestroyWindow(h);
+    }
+}
 impl Shell {
     unsafe fn create(&mut self, h: HWND) {
         self.h = h;

@@ -26,6 +26,7 @@ thread_local! {
 /// Asked whenever the window opens: `still` is the setting here, and Windows has one of its own.
 pub fn settle(still: bool) {
     CALM.set(still || platform::wants_calm());
+    platform::popup_motion(still);
 }
 
 /// Whether things should be where they belong at once.

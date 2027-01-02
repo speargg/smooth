@@ -246,6 +246,31 @@ mod windows {
     /// How long after starting, or after a new bar says it's there, the icon is put there again.
     const CHECKS: [u32; 4] = [5_000, 15_000, 45_000, 120_000];
     const WATCH: usize = 4;
+    const FADE: usize = 5;
+    static STILL: AtomicBool = AtomicBool::new(false);
+    static FADE_IN: AtomicU64 = AtomicU64::new(0);
+    static FADE_OUT: AtomicU64 = AtomicU64::new(0);
+
+    pub fn popup_motion(still: bool) {
+        STILL.store(still, Relaxed);
+    }
+
+    fn opacity(elapsed: u64, closing: bool) -> u8 {
+        let duration = if closing { 96.0 } else { 144.0 };
+        let remaining = (1.0 - elapsed as f32 / duration).max(0.0);
+        let level = if closing { remaining * remaining } else { 1.0 - remaining.powi(3) };
+        (255.0 * level).round() as u8
+    }
+
+    #[test]
+    fn smooth_popup_fades() {
+        assert_eq!((opacity(0, false), opacity(144, false)), (0, 255));
+        assert_eq!((opacity(0, true), opacity(96, true)), (255, 0));
+        for at in 0..160 {
+            assert!(opacity(at, false) <= opacity(at + 1, false));
+            assert!(opacity(at, true) >= opacity(at + 1, true));
+        }
+    }
     /// How often it's looked at whether the popup should go, in milliseconds, while it's open and doesn't have the focus.
     const LOOK: isize = 30;
     /// How long clicks beside it don't count, in milliseconds.
@@ -689,11 +714,64 @@ mod windows {
         }
 
         pub fn conceal(self) {
+            self.stop_fade();
             *COMING.lock().unwrap() = None;
             if self.visible() {
                 HIDDEN_AT.store(unsafe { GetTickCount64() }, Relaxed);
             }
             unsafe { ShowWindow(self.hwnd(), SW_HIDE) };
+        }
+
+        fn alpha(self, level: u8) -> bool {
+            unsafe {
+                let style = GetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE);
+                if style & WS_EX_LAYERED as isize == 0 {
+                    if level == 255 { return true; }
+                    SetWindowLongPtrW(self.hwnd(), GWL_EXSTYLE, style | WS_EX_LAYERED as isize);
+                }
+                SetLayeredWindowAttributes(self.hwnd(), 0, level, LWA_ALPHA) != 0
+            }
+        }
+
+        fn stop_fade(self) {
+            FADE_IN.store(0, Relaxed);
+            FADE_OUT.store(0, Relaxed);
+            if crate::integrated() { self.alpha(255); }
+        }
+
+        fn animates(self) -> bool {
+            crate::integrated() && !SPREAD.load(Relaxed) && !docked() && !STILL.load(Relaxed) && self.visible()
+        }
+
+        pub fn dismiss(self) {
+            if self.animates() && !wants_calm() && COMING.lock().unwrap().is_none() {
+                let now = unsafe { GetTickCount64() };
+                HIDDEN_AT.store(now, Relaxed);
+                if FADE_OUT.compare_exchange(0, now, Relaxed, Relaxed).is_err() || later(FADE, 10) {
+                    return;
+                }
+            }
+            self.hide();
+        }
+
+        fn fade(self, tray: HWND) {
+            let now = unsafe { GetTickCount64() };
+            let start = FADE_OUT.load(Relaxed);
+            let closing = start != 0;
+            let opened = FADE_IN.load(Relaxed);
+            let until = if closing { start } else { now };
+            let level = if opened == 0 { 255 } else { opacity(until.saturating_sub(opened), false).max(1) };
+            let level = if closing { (u16::from(level) * u16::from(opacity(now.saturating_sub(start), true)) / 255) as u8 } else { level };
+            if self.animates() && level != 0 && (closing || level < 255) && self.alpha(level) {
+                return;
+            }
+            unsafe { KillTimer(tray, FADE) };
+            if closing && FADE_OUT.compare_exchange(start, 0, Relaxed, Relaxed).is_ok() {
+                self.hide_itself();
+            } else if !closing {
+                FADE_IN.store(0, Relaxed);
+                self.alpha(255);
+            }
         }
 
         /// Hidden by its own thread. Windows only gives the focus back to the program before it when that thread does it,
@@ -815,6 +893,7 @@ mod windows {
 
         /// Turns the popup into an ordinary window in the middle of the screen, for the settings.
         pub fn spread(self) {
+            self.stop_fade();
             unsafe {
                 if crate::integrated() && slot().is_none() {
                     self.hide();
@@ -863,6 +942,7 @@ mod windows {
                     return;
                 }
                 self.cloak(true);
+                self.stop_fade();
                 self.unminimise();
                 self.ordinary(false);
                 // Before it's shown: the app's thread may draw right away, and if that was all there was to draw, it says the size only once.
@@ -870,7 +950,7 @@ mod windows {
                 ShowWindow(self.hwnd(), SW_SHOW);
                 self.front();
                 self.place(None);
-                self.uncloak_in(90);
+                self.uncloak_in(if crate::integrated() { 15 } else { 90 });
             }
         }
 
@@ -1616,7 +1696,7 @@ mod windows {
                 let y = l as i32;
                 let recent = unsafe { GetTickCount64() }.saturating_sub(HIDDEN_AT.load(Relaxed)) < 300;
                 if !SPREAD.load(Relaxed) && (shell.window.visible() || recent) {
-                    shell.window.hide_itself();
+                    if !crate::integrated() { shell.window.hide_itself(); }
                     (shell.tell)(Event::Closed);
                 } else {
                     smooth_anchor(x, y);
@@ -1642,14 +1722,22 @@ mod windows {
                 }
             }
             LATER => unsafe {
-                SetTimer(hwnd, w, l as u32, None);
+                if SetTimer(hwnd, w, l as u32, None) == 0 && w == FADE {
+                    shell.window.stop_fade();
+                    shell.window.hide_itself();
+                }
             },
             WM_TIMER if w == WATCH => look(hwnd, shell),
+            WM_TIMER if w == FADE => shell.window.fade(hwnd),
             WM_TIMER if w == UNCLOAK && !shell.window.is_sized() => unsafe {
                 SetTimer(hwnd, UNCLOAK, 15, None);
             },
             WM_TIMER if w == UNCLOAK => {
                 unsafe { KillTimer(hwnd, UNCLOAK) };
+                if shell.window.animates() && !wants_calm() && unsafe { SetTimer(hwnd, FADE, 10, None) } != 0 {
+                    FADE_IN.store(unsafe { GetTickCount64() }, Relaxed);
+                    shell.window.alpha(1);
+                }
                 shell.window.cloak(false);
                 // Becoming an ordinary window means going away for a moment, and the focus may have gone elsewhere.
                 if SPREAD.load(Relaxed) && shell.window.visible() && unsafe { GetForegroundWindow() } != shell.window.hwnd() {
@@ -2345,6 +2433,7 @@ mod elsewhere {
             true
         }
         pub fn hide(self) {}
+        pub fn dismiss(self) { self.hide(); }
         pub fn conceal(self) {}
         pub fn hide_once_drawn(self) {}
         pub fn hide_from_capture(self, _: bool) -> bool {
@@ -2402,6 +2491,7 @@ mod elsewhere {
         COPIED.lock().unwrap().is_some()
     }
     pub fn watch() {}
+    pub fn popup_motion(_: bool) {}
     pub fn has_focus() {}
     pub fn set_anchor(_: Option<(i32, i32)>) {}
     pub fn right_click_settings(_: bool) {}

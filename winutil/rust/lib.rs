@@ -4,6 +4,7 @@ use windows_sys::{
     Win32::{Foundation::*, Graphics::Gdi::*, System::LibraryLoader::GetModuleHandleW, UI::WindowsAndMessaging::*},
 };
 mod audio;
+pub use audio::capture_volume;
 pub mod charge;
 mod clip;
 mod devices;

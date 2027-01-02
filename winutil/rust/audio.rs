@@ -263,6 +263,10 @@ struct Hooks {
     bindings: Vec<Binding>,
 }
 thread_local! {static HOOKS:RefCell<Hooks>=RefCell::new(Hooks::default());}
+#[cfg(test)]
+pub(crate) fn test_capture_owner(hwnd: HWND) {
+    HOOKS.with_borrow_mut(|hooks| hooks.capture = hwnd);
+}
 pub(crate) unsafe fn mods() -> u32 {
     [(MOD_CONTROL, VK_CONTROL), (MOD_SHIFT, VK_SHIFT), (MOD_ALT, VK_MENU), (MOD_WIN, VK_LWIN), (MOD_WIN, VK_RWIN)].into_iter().fold(
         0,
@@ -275,15 +279,22 @@ pub(crate) unsafe fn mods() -> u32 {
         },
     )
 }
+// Volume commands may come from the keyboard hook, a headset's
+// WM_APPCOMMAND or Smooth's own volume handling. All use the same editor.
+pub fn capture_volume(key: u16) -> bool {
+    matches!(key, VK_VOLUME_UP | VK_VOLUME_DOWN | VK_VOLUME_MUTE) && post_capture(key.into())
+}
+
+fn post_capture(key: u32) -> bool {
+    let owner = HOOKS.with_borrow(|h| h.capture);
+    !owner.is_null() && unsafe { PostMessageW(owner, WM_APP + 20, mods() as _, key as _) != 0 }
+}
+
 unsafe extern "system" fn capture(code: i32, msg: usize, data: isize) -> isize {
     if code == 0 && data != 0 && matches!(msg as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
         let k = (*(data as *const KBDLLHOOKSTRUCT)).vkCode;
-        if !matches!(k,16..=18|91|92|160..=165) {
-            let owner = HOOKS.with_borrow(|h| h.capture);
-            if !owner.is_null() {
-                PostMessageW(owner, WM_APP + 20, mods() as _, k as _);
-                return 1;
-            }
+        if !matches!(k,16..=18|91|92|160..=165) && post_capture(k) {
+            return 1;
         }
     }
     CallNextHookEx(null_mut(), code, msg, data)
@@ -309,6 +320,9 @@ unsafe extern "system" fn media_hook(code: i32, msg: usize, data: isize) -> isiz
         let k = (*(data as *const KBDLLHOOKSTRUCT)).vkCode;
         if is_media(k) {
             let down = matches!(msg as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+            if down && post_capture(k) {
+                return 1;
+            }
             let (owner, event) = HOOKS.with_borrow_mut(|h| (h.owner, h.action(k, down, mods())));
             if let Some((m, w, l)) = event {
                 if m != 0 {
@@ -328,6 +342,9 @@ pub(crate) unsafe extern "C" fn wu_audio_capture(hwnd: HWND) -> bool {
         }
         h.capture = hwnd;
         h.capture_hook = if hwnd.is_null() { null_mut() } else { SetWindowsHookExW(WH_KEYBOARD_LL, Some(capture), GetModuleHandleW(null()), 0) };
+        if h.capture_hook.is_null() {
+            h.capture = null_mut();
+        }
         !h.capture_hook.is_null()
     })
 }

@@ -17,6 +17,7 @@ const UNSEEN: Duration = Duration::from_millis(if cfg!(all(windows, not(test))) 
 pub const SIDE: f32 = 10.0;
 /// How high the titles are, and the bar.
 pub const HEAD: f32 = 48.0;
+fn header_height() -> f32 { if crate::integrated() { 90.0 } else { HEAD } }
 const BAR: f32 = 36.0;
 /// The bar with as much room over it as under it.
 const FOOT: f32 = BAR + 2.0 * SIDE;
@@ -172,25 +173,48 @@ impl App {
         let middle = sheet.min.y + HEAD / 2.0;
         let mut x = sheet.min.x + SIDE;
         let mut pressed = None;
+        let smooth = crate::integrated();
+        let palette = look();
+        let strip = Rect::from_min_size(sheet.min + vec2(SIDE, HEAD), vec2(sheet.width() - 2.0 * SIDE, 32.0));
+        if smooth {
+            glyph(ui.painter(), Glyph::Shield, Rect::from_center_size(pos2(x + 13.0, middle), Vec2::splat(18.0)), palette.accent);
+            ui.painter().text(pos2(x + 29.0, middle), Align2::LEFT_CENTER, "Stash", bold(16.0), palette.text);
+            ui.painter().rect_filled(strip, 12.0, palette.card);
+        }
         for (tab, name) in [(Tab::Codes, "2FA"), (Tab::Passwords, "Passwords")] {
             let on = motion::turn(ui.ctx(), Id::unique(("title", name)), seen == tab, motion::SMOOTH);
-            let text = ui.painter().layout_no_wrap(name.to_owned(), bold(15.0), Color32::PLACEHOLDER);
-            let rect = Rect::from_min_size(pos2(x, middle - 16.0), vec2(text.size().x + 20.0, 32.0));
+            let text = ui.painter().layout_no_wrap(name.to_owned(), bold(if smooth { 12.5 } else { 15.0 }), Color32::PLACEHOLDER);
+            let rect = if smooth {
+                let width = (strip.width() - 9.0) / 2.0;
+                let left = if tab == Tab::Codes { 3.0 } else { width + 6.0 };
+                Rect::from_min_size(strip.min + vec2(left, 3.0), vec2(width, 26.0))
+            } else { Rect::from_min_size(pos2(x, middle - 16.0), vec2(text.size().x + 20.0, 32.0)) };
             let answer = ui.interact(rect, Id::unique(("press title", name)), Sense::click());
             answer.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, seen == tab, name));
             let hover = tiles::over(ui, &answer);
-            let ink = look().quiet.lerp_to_gamma(look().text, hover).lerp_to_gamma(look().on_accent, on);
-            let fill = look().panel.lerp_to_gamma(look().raised, hover).lerp_to_gamma(look().accent, on);
+            let ink = palette.quiet.lerp_to_gamma(palette.text, hover).lerp_to_gamma(if smooth { palette.text } else { palette.on_accent }, on);
+            let fill = if smooth { palette.card.lerp_to_gamma(palette.raised, on.max(hover * 0.45)) }
+                else { palette.panel.lerp_to_gamma(palette.raised, hover).lerp_to_gamma(palette.accent, on) };
             ui.painter().rect_filled(rect, 10.0, fill);
             settings::ring(ui, rect, 10, &answer, look().text);
             x = rect.max.x + 4.0;
-            ui.painter().galley(rect.center() - text.size() * 0.5, text, ink);
+            let mut start = rect.center() - text.size() * 0.5;
+            if smooth {
+                start.x += 10.0;
+                let icon = if tab == Tab::Codes { Glyph::Clock } else { Glyph::Key };
+                glyph(ui.painter(), icon, Rect::from_center_size(pos2(start.x - 13.0, rect.center().y), Vec2::splat(14.0)), ink);
+            }
+            ui.painter().galley(start, text, ink);
             if answer.clicked() && seen != tab {
                 pressed = Some(tab);
             }
         }
         // The badge of a new version goes where the cog was.
         let right = sheet.max.x - 24.0 - notice::room(ui.ctx(), &self.updates);
+        if smooth && Self::corner_button(ui, pos2(right - 31.0, middle), "Lock now", |p, r, ink, _| glyph(p, Glyph::Lock, r.shrink(1.0), ink)) {
+            self.lock_now();
+            return;
+        }
         if Self::corner_button(ui, pos2(right, middle), "Settings", settings::cog) {
             #[cfg(all(windows, not(test)))]
             if platform::smooth_settings() {
@@ -203,7 +227,7 @@ impl App {
         if crate::integrated() && !self.unlocking() && (self.has_passwords() || !self.contents.accounts.is_empty()) {
             let open = self.searching;
             let label = if open { "Close search" } else { "Search" };
-            let tools = if seen == Tab::Passwords && !self.logins().is_empty() { 62.0 } else { 31.0 };
+            let tools = if seen == Tab::Passwords && !self.logins().is_empty() { 93.0 } else { 62.0 };
             if Self::corner_button(ui, pos2(right - tools, middle), label, |p, r, ink, _| {
                 glyph(p, if open { Glyph::Cross } else { Glyph::Find }, r, ink);
             }) {
@@ -225,7 +249,7 @@ impl App {
         if there > 0.0 && seen == Tab::Passwords && !self.logins().is_empty() {
             let tiles = self.settings.tiles;
             let draw = |painter: &Painter, spot: Rect, ink: Color32, _| if tiles { glyph(painter, Glyph::Rows, spot, ink.gamma_multiply(there)) } else { four(painter, spot, ink.gamma_multiply(there)) };
-            if Self::corner_button(ui, pos2(right - 31.0, middle), if tiles { "Show as a list" } else { "Show as tiles" }, draw) && there == 1.0 {
+            if Self::corner_button(ui, pos2(right - if smooth { 62.0 } else { 31.0 }, middle), if tiles { "Show as a list" } else { "Show as tiles" }, draw) && there == 1.0 {
                 self.settings.tiles = !tiles;
                 self.save_settings();
                 (self.selected, self.scrolled) = (0, 0);
@@ -331,7 +355,7 @@ impl App {
         let expanded = self.searching && !unlocking && (self.has_passwords() || !self.contents.accounts.is_empty());
         let reveal = motion::turn(ui.ctx(), Id::unique("quick search"), expanded, motion::QUICK);
         let offset = if compact { motion::near(ui.ctx(), reveal * (BAR + SIDE)) } else { 0.0 };
-        let top = sheet.min.y + HEAD + offset;
+        let top = sheet.min.y + header_height() + offset;
         let inside = Rect::from_min_max(pos2(sheet.min.x + SIDE, top), pos2(sheet.max.x - SIDE, f32::INFINITY));
         let resting = self.query.trim().is_empty() && self.group.is_none() && self.wants_code().is_none();
         let nothing = !self.has_passwords() && self.contents.accounts.is_empty();
@@ -383,7 +407,7 @@ impl App {
         if nothing {
             return;
         }
-        let y = if compact { sheet.min.y + HEAD } else { bottom - SIDE - BAR };
+        let y = if compact { sheet.min.y + header_height() } else { bottom - SIDE - BAR };
         let bar = Rect::from_min_size(pos2(sheet.min.x + SIDE, y), vec2(sheet.width() - 2.0 * SIDE, BAR));
         let before = self.query.clone();
         if !compact {
@@ -431,7 +455,7 @@ impl App {
         if shown.is_empty() {
             return blurs;
         }
-        let (left, top) = (sheet.min.x + SIDE, sheet.min.y + HEAD);
+        let (left, top) = (sheet.min.x + SIDE, sheet.min.y + header_height());
         let come = motion::follow(&ctx, Id::unique("list comes in"), 1.0, motion::SMOOTH);
         let up = plan.up(self.scrolled);
         let here = motion::near(&ctx, motion::follow(&ctx, Id::unique("list is up"), up, 0.12));
@@ -606,7 +630,8 @@ impl App {
     /// Searching and adding, on glass.
     fn bar(&mut self, ui: &mut egui::Ui, bar: Rect, blurs: &[Blur], seen: Tab) {
         let search = Id::unique("search");
-        glass(ui.painter(), bar, blurs);
+        if crate::integrated() { ui.painter().rect_filled(bar, 12.0, look().card); }
+        else { glass(ui.painter(), bar, blurs); }
         // Nothing under it gets what's meant for it.
         ui.interact(bar, Id::unique("bar"), Sense::click());
         let middle = bar.center().y;
@@ -846,7 +871,11 @@ pub fn draw_tile(painter: &Painter, row: &Row, pose: &Pose, picture: Option<&egu
 #[allow(clippy::too_many_arguments)]
 pub fn draw_code(painter: &Painter, row: &Row, pose: &Pose, picture: Option<&egui::TextureHandle>, colour: Color32, account: &Account, covered: bool, whose: &str) {
     let (rect, look) = (pose.rect, look());
-    coloured(painter, rect, colour, 0.34 + 0.08 * pose.lit, crate::app::look().track.lerp_to_gamma(crate::app::look().raised, pose.lit));
+    if crate::integrated() {
+        painter.rect_filled(rect, 14.0, look.card.lerp_to_gamma(look.raised, pose.lit));
+    } else {
+        coloured(painter, rect, colour, 0.34 + 0.08 * pose.lit, look.track.lerp_to_gamma(look.raised, pose.lit));
+    }
     let middle = rect.center().y;
     settings::logo(painter, Rect::from_center_size(pos2(rect.min.x + 28.0, middle), Vec2::splat(30.0)), picture, &row.name);
     let said = say_copied(painter, pos2(rect.max.x - 14.0, middle), &row.key(), pose.copied);

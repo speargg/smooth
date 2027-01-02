@@ -3,6 +3,13 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.11.5
+
+- In WinUtil → Audio, press a volume key while editing a shortcut or choose “Use Volume Up / Down” to set both keys at once. Choose your app and select “Add profile” to save.
+- Stash opens with a shorter delay and fades in and out. Switch between 2FA and Passwords below the toolbar. Select the magnifying glass to search, or just start typing. Each empty tab now offers the matching Add action and Import.
+- The battery popup shows left and right earbud levels together under the total in the top right.
+- Includes Smooth 0.7.2 improvements to the taskbar, Start, search, display recovery and volume control for Store apps and apps on other outputs.
+
 ## 0.11.4
 
 - The Stash icon opens the quick panel with larger 2FA and Passwords tabs, even after you close Google Drive settings.

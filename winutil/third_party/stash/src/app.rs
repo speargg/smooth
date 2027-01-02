@@ -1112,7 +1112,11 @@ impl App {
         if self.pictures.len() > KEPT_LOGOS {
             self.pictures.clear();
         }
-        self.window.hide();
+        if crate::integrated() && !self.settings.lock_closed && !self.in_settings {
+            self.window.dismiss();
+        } else {
+            self.window.hide();
+        }
         // Something from the phone may have waited for this.
         self.ctx.request_repaint();
         // The codes stay if they may on this PC, as they always do.

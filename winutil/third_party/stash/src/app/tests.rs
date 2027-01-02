@@ -2984,6 +2984,18 @@ fn a_new_version_waits_and_finds_it_locked() {
 
 #[cfg(windows)]
 #[test]
+fn smooth_empty_tabs() {
+    crate::TEST_HOST.set(true);
+    let mut s = empty();
+    assert!(s.sees("No passwords yet") && s.sees("Import"));
+    s.click("2FA");
+    assert!(s.sees("No 2FA accounts yet") && !s.sees("Add a password"));
+    s.click("Add a code");
+    assert!(s.app.in_settings && s.app.section == Section::Codes);
+    crate::TEST_HOST.set(false);
+}
+
+#[test]
 fn smooth_quick_search() {
     crate::TEST_HOST.set(true);
     let mut s = some();

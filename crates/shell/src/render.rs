@@ -453,12 +453,12 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             }
         }
         "mix-popup" => What::Quick(Quick::Mix),
-        "charge" | "charge-week" | "charge-three" | "settings-rings" | "settings-battery" => {
+        "charge" | "charge-week" | "charge-buds" | "charge-three" | "settings-rings" | "settings-battery" => {
             st.receivers = vec![
                 winutil::Battery { id: "demo1".into(), name: "Mouse".into(), icon: '\u{e962}', percent: Some(72), charging: false },
                 winutil::Battery { id: "demo2".into(), name: "Headset".into(), icon: '\u{e7f6}', percent: Some(15), charging: false },
             ];
-            if name == "charge-week" {
+            if matches!(name, "charge-week" | "charge-buds") {
                 st.charge_demo = true;
             }
             if matches!(name, "settings-rings" | "charge-three") {
@@ -472,7 +472,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 winutil::preview_page(1);
                 What::Settings(Page::WinUtil(1))
             } else {
-                What::Quick(Quick::Charge((name == "charge-week").then(|| device_key("demo1"))))
+                What::Quick(Quick::Charge(match name {
+                    "charge-week" => Some(device_key("demo1")),
+                    "charge-buds" => Some(device_key("demo2")),
+                    _ => None,
+                }))
             }
         }
         "swap" | "settings-swap" => {
@@ -1251,7 +1255,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.todos = [("Send the invoice", false), ("Water the plants", false), ("Book train tickets", true)].iter().map(|t| Todo { text: t.0.into(), done: t.1, day }).collect();
     let ev = |t: &str, place: &str, d: i64, m: i64, len: i64| Event { title: t.into(), place: place.into(), start: day.add(d).at(m), end: day.add(d).at(m + len), all_day: false, link: None };
     st.events = vec![ev("Design review", "Small room", 0, 990, 45), ev("Dinner with Ola", "", 0, 1140, 90), ev("Dentist", "", 2, 600, 30), ev("Release day", "", 4, 540, 60)];
-    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30) }];
+    st.own = vec![OwnEvent { title: "Call the bank".into(), start: day.at(17 * 60 + 30), all_day: None }];
     st.weather = Some(Weather {
         temp: 17.0,
         feels: 15.4,

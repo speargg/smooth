@@ -158,6 +158,7 @@ impl Shell {
             let editing = self.edit == i;
             (i, label, if editing { "Press a key…".into() } else { key(b) }, editing)
         }));
+        p.button(10, "Use Volume Up / Down");
         let y = p.y;
         p.add(rect(22, y, 142, y + 38), 0, Text, "Step", false);
         for (id, x, r, label) in [(4, 151, 198, "−".into()), (5, 203, 286, if self.edit == 5 { format!("{}|", self.input) } else { format!("{}%", v.step) }), (6, 291, 342, "+".into())] {

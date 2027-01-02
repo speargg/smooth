@@ -169,7 +169,7 @@ pub fn body(ui: &mut Ui, p: Page) {
 
 /// Whether something is looked for, instead of a page being shown.
 pub fn finding(st: &State) -> bool {
-    !st.draft(Field::Find).trim().is_empty()
+    !st.query(Field::Find).trim().is_empty()
 }
 /// The rows of a page, or those of all pages that have to do with what is looked for. Returns the height that is left.
 fn fill(ui: &mut Ui, a: Rect, dry: bool, p: Page) -> f32 {
@@ -183,11 +183,11 @@ fn fill(ui: &mut Ui, a: Rect, dry: bool, p: Page) -> f32 {
         rows(&mut l, p);
     }
     l.find = None;
-    let query = l.ui.st.draft(Field::Find);
+    let query = l.ui.st.query(Field::Find);
     let mut first = true;
     for &(id, setting, aliases) in TOOLS {
         let name = tool_label(id).1;
-        if setting_matches(query, &["WinUtil", name, english(name).unwrap_or(""), setting, aliases]) {
+        if setting_matches(&query, &["WinUtil", name, english(name).unwrap_or(""), setting, aliases]) {
             if first {
                 l.section("WinUtil");
                 first = false;
@@ -286,7 +286,8 @@ impl List<'_, '_, '_> {
         let Some(f) = &mut self.find else { return true };
         // Those who read about a setting in English find it in every language.
         let texts = [title, sub, f.section].map(|t| [t, english(t).unwrap_or("")]).concat();
-        if !setting_matches(self.ui.st.draft(Field::Find), &texts) {
+        let q = self.ui.st.query(Field::Find);
+        if !setting_matches(&q, &texts) {
             return false;
         }
         if let Some(p) = f.page.take() {
@@ -1253,7 +1254,18 @@ fn apps(l: &mut List) {
             Some(Aside::ClickThrough) => tr("Lets clicks through"),
             None => "",
         };
-        l.switch(&st.app_name(id), sub, on, Act::Set(Rc::new(move |c| if on { c.bar.always_show.retain(|x| *x != k) } else { c.bar.always_show.push(k.clone()) })));
+        l.switch(
+            &st.app_name(id),
+            sub,
+            on,
+            Act::Set(Rc::new(move |c| {
+                if on {
+                    c.bar.always_show.retain(|x| *x != k);
+                } else if !c.bar.always_show.contains(&k) {
+                    c.bar.always_show.push(k.clone());
+                }
+            })),
+        );
     }
 }
 
@@ -1333,7 +1345,7 @@ fn devices(l: &mut List) {
             let chart = l.a.cut_top(222.).inset(0., 4.);
             let controls = l.a.cut_top(48.);
             if !l.dry {
-                super::quick::history(l.ui, chart, &d.id);
+                super::quick::history(l.ui, chart, &d.id, true);
                 for (i, (b, glyph)) in controls
                     .columns(12, 1.)
                     .into_iter()

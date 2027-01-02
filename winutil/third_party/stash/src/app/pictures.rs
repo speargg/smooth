@@ -344,6 +344,7 @@ fn only_the_question() {
 #[ignore = "CI visual comparison"]
 fn stash_gallery() {
     crate::TEST_HOST.set(true);
+    set_theme(true, [[20,20,23], [38,38,42], [67,67,72], [246,246,248], [177,177,183], [125,163,246], [12,22,44], [57,57,62]]);
     let dir = PathBuf::from(std::env::var_os("STASH_PICTURES").unwrap());
     std::fs::create_dir_all(&dir).unwrap();
     let save = |name: &str, s: &Screen| {
@@ -362,6 +363,9 @@ fn stash_gallery() {
     let mut blank = tests::empty();
     blank.wait(4);
     save("empty", &blank);
+    blank.click("2FA");
+    blank.wait(4);
+    save("empty-codes", &blank);
     list.settings(Section::Passwords);
     list.app.new_entry_for("Example".to_string());
     list.wait(4);
